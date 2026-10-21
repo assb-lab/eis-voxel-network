@@ -282,3 +282,25 @@ textarea:focus-visible {
 .card h2 .spacer {
   flex: 1;
 }
+
+/* ---------- Figures ---------- */
+
+.figure-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 12px;
+}
+
+.plot-card .plot-wrap {
+  background: var(--plot-bg);
+  border-radius: 6px;
+}
+
+.plot-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 520px;
+  margin: 0 auto;
+  user-select: none;
+}
