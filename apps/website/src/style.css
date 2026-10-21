@@ -285,9 +285,25 @@ textarea:focus-visible {
 
 /* ---------- Figures ---------- */
 
+/* Figure size (data-figsize on <html>): minimum column width and maximum plot width. */
+:root {
+  --fig-min: 460px;
+  --fig-max: 820px;
+}
+
+:root[data-figsize="m"] {
+  --fig-min: 300px;
+  --fig-max: 520px;
+}
+
+:root[data-figsize="xl"] {
+  --fig-min: 700px;
+  --fig-max: 1100px;
+}
+
 .figure-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--fig-min), 100%), 1fr));
   gap: 12px;
 }
 
@@ -300,7 +316,7 @@ textarea:focus-visible {
   display: block;
   width: 100%;
   height: auto;
-  max-width: 520px;
+  max-width: var(--fig-max);
   margin: 0 auto;
   user-select: none;
 }
@@ -635,10 +651,6 @@ input.invalid {
 .rich i {
   font-family: "Times New Roman", serif;
   font-size: 1.08em;
-}
-
-.workspace-right .figure-grid {
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
 }
 
 .results-grid {
