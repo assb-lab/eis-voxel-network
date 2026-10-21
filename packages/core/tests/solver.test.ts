@@ -200,3 +200,44 @@ describe("apparent bulk resistance", () => {
     expect(m.rGb).toBeGreaterThan(0);
   });
 });
+
+describe("blocking void layers", () => {
+  // Plane layers in series: Z = Σ (fraction · L) / [A (σ + iωε₀ε)], wherever the layers sit.
+  const f = [1e-3, 1, 1e3, 1e6, 1e9];
+  const layered = (nx: number, ny: number, rows: number[]): Structure => {
+    const s = filled(nx, ny);
+    for (const r of rows) for (let x = 0; x < nx; x++) s.cells[r * nx + x] = VOID;
+    return s;
+  };
+  const analytic = (ny: number, voids: number, freq: number): [number, number] => {
+    const w = 2 * Math.PI * freq;
+    const kb = ((ny - voids) / ny) * (base.thickness / base.area);
+    const kv = (voids / ny) * (base.thickness / base.area);
+    const s = base.sigmaBulk;
+    const b = w * EPS0 * base.epsBulk;
+    return [
+      (kb * s) / (s * s + b * b),
+      (-kb * b) / (s * s + b * b) - kv / (w * EPS0 * base.epsVoid),
+    ];
+  };
+
+  test.each([[[0]], [[4]], [[8]], [[2, 6]], [[0, 8]]])(
+    "void rows %j: Z′ and Z″ match the layered solution down to 1 mHz",
+    (rows) => {
+      const z = sampleImpedance(buildNetwork(layered(5, 9, rows), base), base, f);
+      for (let i = 0; i < f.length; i++) {
+        const [re, im] = analytic(9, rows.length, f[i]);
+        expectClose(z.re[i], re, 1e-6);
+        expectClose(z.im[i], im, 1e-6);
+      }
+    },
+  );
+
+  test("the real part does not depend on where the blocking layer sits", () => {
+    const re = [0, 4, 8].map(
+      (r) => sampleImpedance(buildNetwork(layered(5, 9, [r]), base), base, [1]).re[0],
+    );
+    expectClose(re[1], re[0], 1e-8);
+    expectClose(re[2], re[0], 1e-8);
+  });
+});
