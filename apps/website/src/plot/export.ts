@@ -74,6 +74,10 @@ export async function exportPng(svg: SVGSVGElement, name: string, dpi = 600): Pr
 }
 
 /** CSV of all series (x, y columns per series). */
+export function csvCell(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
+
 export function seriesCsv(
   series: { label?: string; x: ArrayLike<number>; y: ArrayLike<number> }[],
   xName: string,
@@ -83,7 +87,7 @@ export function seriesCsv(
   const head = series
     .map((s, i) => {
       const l = (s.label ?? `series${i + 1}`).replace(/[$_{}^]/g, "");
-      return `${l} ${xName},${l} ${yName}`;
+      return `${csvCell(`${l} ${xName}`)},${csvCell(`${l} ${yName}`)}`;
     })
     .join(",");
   const rows: string[] = [head];

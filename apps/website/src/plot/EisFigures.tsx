@@ -23,7 +23,8 @@ export interface EisFigureData {
 }
 
 const neg = (a: ArrayLike<number>) => Array.from(a, (v) => -v);
-const absArr = (a: ArrayLike<number>) => Array.from(a, (v) => Math.abs(v));
+const signedScale = (series: Series[]) =>
+  series.some((s) => Array.from(s.y).some((v) => v <= 0)) ? ("linear" as const) : ("log" as const);
 
 /** Nyquist (1:1), Bode, DRT, capacitance and permittivity figures for one spectrum set. */
 export function EisFigures({ data, name }: { data: EisFigureData; name: string }) {
@@ -84,20 +85,8 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
       });
     return s;
   }, [data.drtMeasured, data.drtModel, labelMeas, labelModel]);
-  const cap = pair(
-    meas?.freq,
-    dm && absArr(dm.cRe),
-    model?.freq,
-    dmod && absArr(dmod.cRe),
-    meas?.freq,
-  );
-  const eps = pair(
-    meas?.freq,
-    dm && absArr(dm.epsRe),
-    model?.freq,
-    dmod && absArr(dmod.epsRe),
-    meas?.freq,
-  );
+  const cap = pair(meas?.freq, dm?.cRe, model?.freq, dmod?.cRe, meas?.freq);
+  const eps = pair(meas?.freq, dm?.epsRe, model?.freq, dmod?.epsRe, meas?.freq);
 
   const tipF = (f: number) => formatSi(f, "Hz");
   const empty = t("plot.empty");
@@ -183,7 +172,7 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
             svgRef={ref}
             series={cap}
             x={fAxis}
-            y={{ label: "$C$′", unit: "F", scale: "log" }}
+            y={{ label: "$C$′", unit: "F", scale: signedScale(cap) }}
             legend="tr"
             tipFormat={tipF}
             emptyText={empty}
@@ -201,7 +190,7 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
             svgRef={ref}
             series={eps}
             x={fAxis}
-            y={{ label: "$ε$′_{r}", scale: "log" }}
+            y={{ label: "$ε$′_{r}", scale: signedScale(eps) }}
             legend="tr"
             tipFormat={tipF}
             emptyText={empty}

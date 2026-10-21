@@ -7,6 +7,7 @@ export interface Ticks {
 
 /** A "nice" step (1, 2, 2.5 or 5 × 10ⁿ) for about `target` intervals over `span`. */
 export function niceStep(span: number, target = 5): number {
+  if (!(span > 0) || !Number.isFinite(span) || !(target > 0)) return 1;
   const raw = span / target;
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
   const m = raw / p;
@@ -20,20 +21,37 @@ function minorDivisions(step: number): number {
 }
 
 export function linearTicks(min: number, max: number, step = niceStep(max - min)): Ticks {
+  if (
+    !Number.isFinite(min) ||
+    !Number.isFinite(max) ||
+    min > max ||
+    !(step > 0) ||
+    !Number.isFinite(step)
+  )
+    return { major: [], minor: [] };
   const eps = step * 1e-9;
-  const major: number[] = [];
-  for (let v = Math.ceil((min - eps) / step) * step; v <= max + eps; v += step)
-    major.push(Math.abs(v) < eps ? 0 : v);
+  const ticks = (spacing: number): number[] => {
+    const first = Math.ceil((min - eps) / spacing) * spacing;
+    const count = Math.min(2000, Math.max(0, Math.floor((max + eps - first) / spacing) + 1));
+    const values: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const value = first + i * spacing;
+      if (value >= min - eps && value <= max + eps && value !== values.at(-1))
+        values.push(Math.abs(value) < eps ? 0 : value);
+    }
+    return values;
+  };
+  const major = ticks(step);
   const sub = step / minorDivisions(step);
-  const minor: number[] = [];
-  for (let v = Math.ceil((min - eps) / sub) * sub; v <= max + eps; v += sub) {
+  const minor = ticks(sub).filter((v) => {
     const onMajor = Math.abs(v / step - Math.round(v / step)) < 1e-6;
-    if (!onMajor) minor.push(v);
-  }
+    return !onMajor && !major.includes(v);
+  });
   return { major, minor };
 }
 
 export function logTicks(min: number, max: number): Ticks {
+  if (!(min > 0) || !Number.isFinite(max) || max < min) return { major: [], minor: [] };
   const lo = Math.floor(Math.log10(min) + 1e-9);
   const hi = Math.ceil(Math.log10(max) - 1e-9);
   const decades = hi - lo;

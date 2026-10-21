@@ -60,6 +60,9 @@ export const ja: Record<MessageKey, string> = {
   "project.demo": "デモ",
   "project.confirmDemo":
     "デモプロジェクトを読み込みますか？ 現在のプロジェクトは置き換えられます（必要なら先に保存してください）。",
+  "project.loadFailed":
+    "自動保存されたプロジェクトを読み込めませんでした（{error}）。バックアップとして保持し、新しいプロジェクトを開始しました。",
+  "project.downloadBackup": "バックアップをダウンロード",
   "project.save": "保存",
   "project.confirmNew": "新しいプロジェクトを開始しますか？ 保存していない変更は失われます。",
   "project.openError": "プロジェクトを開けませんでした",

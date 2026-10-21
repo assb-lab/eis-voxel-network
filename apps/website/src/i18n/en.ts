@@ -57,6 +57,9 @@ export const en = {
   "project.demo": "Demo",
   "project.confirmDemo":
     "Load the demo project? The current project will be replaced (save it first if needed).",
+  "project.loadFailed":
+    "The autosaved project could not be loaded ({error}). It was kept as a backup; a new project was started.",
+  "project.downloadBackup": "Download backup",
   "project.save": "Save",
   "project.confirmNew": "Start a new project? Unsaved changes in the current project will be lost.",
   "project.openError": "Could not open project",
