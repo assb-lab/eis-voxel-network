@@ -194,6 +194,72 @@ export const en = {
   "fit.stdErr": "Standard error (1σ)",
   "expand.open": "Enlarge (Esc to close)",
   "expand.close": "Close the enlarged view (Esc)",
+  "explain.open": "Explain the model",
+  "explain.title": "How the model works",
+  "explain.close": "Close",
+  "explain.lead":
+    "Numbers below are those of this pressure tab (current parameters and structure).",
+  "explain.figure": "The sample as copies of the drawn grid",
+  "explain.figSeries": "copies in series",
+  "explain.figSides": "side walls: no current",
+  "explain.geometry": "1. From the drawn grid to the sample",
+  "explain.voxel": "Voxel size",
+  "explain.grid": "Drawn grid",
+  "explain.depth": "depth",
+  "explain.sample": "Sample",
+  "explain.series": "Copies in series",
+  "explain.parallel": "Copies in parallel",
+  "explain.scale": "Conversion",
+  "explain.fullThickness": "Rows to draw the whole thickness",
+  "explain.geometryText":
+    "The grid is a representative volume, not the whole sample. Its impedance Z_grid is solved once and converted to the sample as L/H copies in series and A/(W·d) copies side by side (across the width and the one-voxel depth). That is why Nx and Ny can be chosen independently of A and L: they set the size and resolution of the representative volume. If increasing Nx and Ny no longer changes the result, the volume is large enough.",
+  "explain.boundaries": "2. Boundary conditions",
+  "explain.sides":
+    "Left and right edges: no branches leave the grid, so no current crosses them. This is the same as mirroring the grid sideways; it is not a periodic boundary.",
+  "explain.ends":
+    "Top and bottom rows connect to the electrodes through a half voxel. Stacking copies in series treats the planes between them as equipotential.",
+  "explain.grainsDrawn": "Grain boundaries are those drawn on the faces.",
+  "explain.grainsAuto":
+    "With automatic k×k boundaries there are {n} grains between the electrodes and {inner} internal boundary layers per copy (N−1, not N).",
+  "explain.endOn":
+    "End correction on: a half boundary (δ/2) is added at each bulk end face, so every copy has N boundary layers like an infinite stack.",
+  "explain.endOff":
+    "End correction off: each copy keeps its finite ends (N−1 boundaries for N grains).",
+  "explain.endBlocked":
+    "End correction is set but does not apply to this structure (it needs automatic k×k boundaries, Ny a multiple of k, no legacy GB voxels and full electrode contact).",
+  "explain.contactSide": "{side}: {rate}% in contact, δ_gap = {gap}, ε_gap = {eps}.",
+  "explain.fullContact": "Both electrodes are in full contact.",
+  "explain.contactNote":
+    "Interface gaps are added in physical units and do not scale with L. Voids drawn next to an electrode, in contrast, are repeated in every copy in series; use the contact mask for a real interface.",
+  "explain.elements": "3. Elements (current values)",
+  "explain.element": "Element",
+  "explain.el.bulkHalf": "Bulk, half voxel (R‖C)",
+  "explain.el.gbFace": "GB on a face (R‖C)",
+  "explain.el.voidHalf": "Void, half voxel (C)",
+  "explain.el.gbEnd": "End half GB (R‖C)",
+  "explain.el.legacyCross": "Legacy GB voxel, across",
+  "explain.el.legacyAlong": "Legacy GB voxel, along",
+  "explain.el.gapTop": "Top interface gap (C, per column)",
+  "explain.el.gapBottom": "Bottom interface gap (C, per column)",
+  "explain.elementsNote":
+    "R = L/(σA), C = ε₀ε_r A/L. Values are in grid units; in the sample they become R·S and C/S. * Gaps are already physical. f_c = σ/(2πε₀ε_r) does not depend on the size. A link between two voxels is the series of their half elements, plus one GB element when it crosses a boundary face.",
+  "explain.structure": "4. Structure",
+  "explain.cells": "Cells",
+  "explain.cellsValue": "bulk {bulk}, void {void}, legacy GB {legacy}",
+  "explain.solidFaces": "Bulk|Bulk faces with a GB",
+  "explain.poreFaces": "Void|Bulk faces with a GB",
+  "explain.facesValue": "{gb} / {all}",
+  "explain.limits": "5. Assumptions and limits",
+  "explain.limit2d":
+    "2D: the cross-section stands for a strip uniform in depth, so 3D detours around a void or a contact are missing.",
+  "explain.limitThin":
+    "δ elements are added in series outside the voxel thickness (thin-layer approximation, δ ≪ d).",
+  "explain.limitStair":
+    "Inclined boundaries drawn as stairs have a larger area than the smooth boundary (√2 at 45°).",
+  "explain.limitPressure":
+    "Pressure is a label: each pressure tab has its own structure and parameters; it does not enter the equations.",
+  "explain.limitLegacy":
+    "This structure has legacy GB voxels, whose along/across geometry depends on the drawing. Convert them to face boundaries for quantitative work.",
   "fit.undetermined": "not determined",
   "fit.undeterminedHint":
     "The spectrum cannot determine this parameter while the others in its set are free.",

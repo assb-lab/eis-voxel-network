@@ -18,6 +18,7 @@ import {
   type ParamMeta,
 } from "../state/params.ts";
 import { updateTab, validSpec, type PressureTab } from "../state/project.ts";
+import { ModelExplain } from "./ModelExplain.tsx";
 
 /** Text input that accepts scientific notation and commits on blur / Enter. */
 export function NumInput({
@@ -162,6 +163,7 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
     { id: "geometry", title: t("param.group.geometry") },
     { id: "electrode", title: t("param.group.electrode") },
   ];
+  const [explain, setExplain] = useState(false);
   const errors = tab.result?.stdErr ?? {};
   const undetermined = new Set(tab.result?.identifiability?.degenerate.flat() ?? []);
   const areal = areaSpecificGb({
@@ -289,6 +291,15 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
         <span className="muted small">
           <Rich text="$d$" /> = {fmtNum(d * 1e6, 3)} µm
         </span>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => setExplain(true)}
+          title={t("explain.title")}
+        >
+          ⓘ {t("explain.open")}
+        </button>
+        {explain && <ModelExplain tab={tab} onClose={() => setExplain(false)} />}
         <label className="inline" title={t("param.autoGbHint")}>
           <input
             type="checkbox"

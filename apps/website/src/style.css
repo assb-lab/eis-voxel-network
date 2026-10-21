@@ -1044,3 +1044,28 @@ input.invalid {
   width: 100%;
   height: 100%;
 }
+
+/* ---------- Model explanation ---------- */
+
+.modal.explain {
+  width: min(820px, 100%);
+}
+
+.modal.explain h3 {
+  margin: 16px 0 6px;
+  font-size: 15px;
+}
+
+.explain-list {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.explain-list li {
+  margin: 3px 0;
+}
+
+.explain-table td {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
