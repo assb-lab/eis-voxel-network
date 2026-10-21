@@ -142,6 +142,18 @@ export const en = {
   "current.show": "Show current density",
   "current.hint":
     "Local current density at the selected frequency (cf. Eckhardt et al. 2021, Fig. 3c/d).",
+  "summary.table": "Fit parameters vs pressure",
+  "summary.hint":
+    "Values are the current parameters of each tab (fitted values after a fit, ±1σ where available). Click a row to open the tab.",
+  "summary.open": "Open this tab",
+  "summary.sigma": "Conductivity vs pressure",
+  "summary.resistance": "Resistance vs pressure",
+  "summary.permittivity": "Permittivity vs pressure",
+  "summary.capacitance": "Capacitance vs pressure",
+  "summary.fractions": "Void / GB area fraction vs pressure",
+  "summary.areaFraction": "Area fraction",
+  "summary.nyquist": "Nyquist plots (all pressures)",
+  "summary.drt": "DRT (all pressures)",
   "export.svgHint": "Export as vector SVG (3.25 in, ACS single column)",
   "export.pngHint": "Export as PNG at 600 dpi",
 } as const;

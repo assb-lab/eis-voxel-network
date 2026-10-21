@@ -29,6 +29,8 @@ export interface Series {
   dash?: string;
   /** Per-point value shown on hover (e.g. frequency). */
   tip?: ArrayLike<number>;
+  /** Symmetric 1σ error bars in y (marker series). */
+  yErr?: ArrayLike<number>;
 }
 
 export interface Axis {
@@ -41,6 +43,8 @@ export interface Axis {
   min?: number;
   max?: number;
   includeZero?: boolean;
+  /** Extra margin as a fraction of the data span (linear axes), so edge markers are not clipped. */
+  pad?: number;
 }
 
 export interface PlotProps {
@@ -141,6 +145,11 @@ function axisFrame(axis: Axis, series: Series[], which: "x" | "y"): Frame {
   if (axis.includeZero && scale === "linear") {
     lo = Math.min(lo, 0);
     hi = Math.max(hi, 0);
+  }
+  if (axis.pad && scale === "linear" && Number.isFinite(lo) && Number.isFinite(hi)) {
+    const span = hi - lo || Math.abs(hi) || 1;
+    lo -= axis.pad * span;
+    hi += axis.pad * span;
   }
   let range = niceRange(lo, hi, scale);
   if (axis.min !== undefined) range = [axis.min, range[1]];
@@ -359,18 +368,26 @@ function PlotLayer({
               );
             }
             let d = "";
+            let bars = "";
             for (let i = 0; i < s.x.length; i++) {
               if (!finite(s.x, i, logX) || !finite(s.y, i, logY)) continue;
-              d += markerPath(s.marker ?? "circle", sx(s.x[i]), sy(s.y[i]), 1.9);
+              const x = sx(s.x[i]);
+              const y = sy(s.y[i]);
+              d += markerPath(s.marker ?? "circle", x, y, 1.9);
+              const e = s.yErr?.[i];
+              if (e && Number.isFinite(e) && e > 0) {
+                const lo = s.y[i] - e;
+                const yLo = logY && lo <= 0 ? ph : sy(lo);
+                const yHi = sy(s.y[i] + e);
+                if (Math.abs(yLo - yHi) > 3.8)
+                  bars += `M${x},${yHi}V${y - 1.9}M${x},${y + 1.9}V${yLo}M${x - 1.5},${yHi}h3M${x - 1.5},${yLo}h3`;
+              }
             }
             return (
-              <path
-                key={si}
-                d={d}
-                fill={s.filled ? s.color : "none"}
-                stroke={s.color}
-                strokeWidth={0.7}
-              />
+              <g key={si}>
+                {bars && <path d={bars} stroke={s.color} strokeWidth={0.6} fill="none" />}
+                <path d={d} fill={s.filled ? s.color : "none"} stroke={s.color} strokeWidth={0.7} />
+              </g>
             );
           })}
         </g>

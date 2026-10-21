@@ -3,7 +3,15 @@ import logoUrl from "./assets/logo.svg";
 import { setLang, useLang, useT, type Lang } from "./i18n/index.ts";
 import { setThemePref, useThemePref, type ThemePref } from "./lib/theme.ts";
 import { downloadText } from "./plot/export.ts";
-import { deserialize, newProject, serialize, setProject, useProject } from "./state/project.ts";
+import {
+  SUMMARY,
+  deserialize,
+  newProject,
+  serialize,
+  setProject,
+  useProject,
+} from "./state/project.ts";
+import { SummaryView } from "./summary/SummaryView.tsx";
 import { PressureTabView } from "./tabs/PressureTabView.tsx";
 import { TabBar } from "./tabs/TabBar.tsx";
 
@@ -108,9 +116,13 @@ export function App() {
           </div>
         </div>
       </header>
-      <TabBar project={project} showSummary={false} />
+      <TabBar project={project} showSummary />
       <main>
-        <PressureTabView key={tab.id} tab={tab} />
+        {project.active === SUMMARY ? (
+          <SummaryView project={project} />
+        ) : (
+          <PressureTabView key={tab.id} tab={tab} />
+        )}
       </main>
     </div>
   );
