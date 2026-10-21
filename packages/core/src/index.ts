@@ -6,3 +6,5 @@ export * from "./fit.ts";
 export * from "./drt.ts";
 export * from "./parse.ts";
 export * from "./derived.ts";
+export * from "./presets.ts";
+export * from "./metrics.ts";

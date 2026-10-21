@@ -167,3 +167,35 @@ describe("voxel network solver", () => {
     expect(counts[VOID]).toBe(40);
   });
 });
+
+describe("macroscopic metrics", () => {
+  test("dense bulk: σ_total equals σ_bulk and R_GB vanishes", async () => {
+    const { macroscopic } = await import("../src/metrics.ts");
+    const m = macroscopic(filled(6, 6), base);
+    expect(m.sigmaTotal / base.sigmaBulk).toBeCloseTo(1, 6);
+    expect(m.rGb / m.rTotal).toBeLessThan(1e-6);
+    expect(m.voidFraction).toBe(0);
+  });
+});
+
+describe("apparent bulk resistance", () => {
+  test("GB lines do not short-circuit the bulk", async () => {
+    const { macroscopic } = await import("../src/metrics.ts");
+    const s = generateGrains({
+      nx: 16,
+      ny: 16,
+      grain: 3,
+      gbLines: true,
+      voidFraction: 0,
+      voidCluster: 1,
+      seed: 1,
+    });
+    const p = { ...base, cellsPerParticle: 3 };
+    const m = macroscopic(s, p);
+    const rB = p.thickness / (p.sigmaBulk * p.area);
+    // GB lines take part of the drawn area, so R_bulk is somewhat above L/(σA) but same order.
+    expect(m.rBulk / rB).toBeGreaterThan(0.9);
+    expect(m.rBulk / rB).toBeLessThan(2);
+    expect(m.rGb).toBeGreaterThan(0);
+  });
+});
