@@ -63,9 +63,14 @@ const GB_ERASE = 11;
 const TYPES = [BULK, VOID, GB_ADD, GB_ERASE] as const;
 const isBoundaryPaint = (p: number) => p === GB_ADD || p === GB_ERASE;
 
-/** Grain-boundary coverage of bulk–bulk faces (explicit faces only). */
-function boundaryStats(s: Structure): { gb: number; faces: number } {
+/** Grain-boundary coverage of bulk–bulk faces, matching the active network. */
+function boundaryStats(
+  s: Structure,
+  autoGb: boolean,
+  cellsPerParticle: number,
+): { gb: number; faces: number } {
   const e = edgesOf(s);
+  const k = Math.max(1, Math.round(cellsPerParticle));
   let gb = 0;
   let faces = 0;
   for (let y = 0; y < s.ny; y++)
@@ -73,11 +78,11 @@ function boundaryStats(s: Structure): { gb: number; faces: number } {
       if (s.cells[y * s.nx + x] !== BULK) continue;
       if (x + 1 < s.nx && s.cells[y * s.nx + x + 1] === BULK) {
         faces++;
-        gb += e.h[hIndex(s.nx, x, y)];
+        gb += e.h[hIndex(s.nx, x, y)] || (autoGb && (x + 1) % k === 0) ? 1 : 0;
       }
       if (y + 1 < s.ny && s.cells[(y + 1) * s.nx + x] === BULK) {
         faces++;
-        gb += e.v[vIndex(s.nx, x, y)];
+        gb += e.v[vIndex(s.nx, x, y)] || (autoGb && (y + 1) % k === 0) ? 1 : 0;
       }
     }
   return { gb, faces };
@@ -269,16 +274,17 @@ export function ModelEditor(props: ModelEditorProps) {
       if (mod) return;
       const k = e.key.toLowerCase();
       if (k === "b") setPaint(BULK);
-      else if (k === "g") setPaint(GB_ADD);
-      else if (k === "e") setPaint(GB_ERASE);
-      else if (k === "v") setPaint(VOID);
+      else if (k === "g" || k === "e") {
+        setPaint(k === "g" ? GB_ADD : GB_ERASE);
+        setTool((current) => (current === "fill" ? "pen" : current));
+      } else if (k === "v") setPaint(VOID);
       else if (k === "p") setTool("pen");
       else if (k === "r") setTool("rect");
-      else if (k === "f") setTool("fill");
+      else if (k === "f" && !isBoundaryPaint(paint)) setTool("fill");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo]);
+  }, [undo, redo, paint]);
 
   const cellFromEvent = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -410,7 +416,7 @@ export function ModelEditor(props: ModelEditorProps) {
   };
 
   const counts = countCells(structure);
-  const faces = boundaryStats(structure);
+  const faces = boundaryStats(structure, props.autoGb, props.cellsPerParticle);
   const total = structure.nx * structure.ny;
   const pct = (n: number) => `${((100 * n) / total).toFixed(1)}%`;
   const typeLabel = (c: number) =>
