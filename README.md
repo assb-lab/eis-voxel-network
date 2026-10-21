@@ -61,6 +61,22 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 電極間に抵抗経路がない構造（全 Void や試料を横断する Void 層など）では、`R_total = ∞`、`σ_total = 0` です。抵抗差から粒界成分を定義できない場合は欠測表示にします。接続している構造の DC 抵抗は低周波（10⁻⁷ Hz）で近似します。
 
+### 圧力間の共有フィット
+
+サマリーの「圧力間の共有フィット」で、選んだタブ（測定データあり）をまとめてフィットします。
+
+- パラメータごとに選びます
+  - **共有**: 全タブで 1 つの値（既定は σ_bulk、ε_bulk、σ_GB、ε_GB）
+  - **タブごと**: 各タブの値（既定は R_s、Q、n）
+  - **固定**: 各タブの値のまま（L など）
+- 構造・周波数範囲・重みは各タブのものを使います
+- 共有した値と誤差、面積比量、条件数と決まらない組、タブごとの残差二乗和（共有と個別）を表示します
+- 共有した局所物性で各タブを説明できるか、個別フィットとの残差を比較します。電極もタブごとに変わるので、良く合うことだけで構造が唯一の原因とは確定できません
+- 「各タブに反映」で値を各タブへ書き込み、取り消すこともできます
+- 共有パラメータの初期値と範囲は、最初に選んだタブのものを使います
+
+設定・対象タブ・モデル入力を変えた後は古い共有フィットを反映できず、再計算が必要です。δがタブ別、または固定値が異なる場合は、面積比量とδを含めた共分散による誤差をタブ別に表示します。
+
 ### 代表体積の確認
 
 「モデルの解説」の「代表体積の確認」で、グリッド全体と 4 つの象限（Nx/2 × Ny/2）の σ_total、σ_bulk(見かけ)、σ_GB(見かけ) を同じ換算で比べます。
@@ -241,6 +257,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 - `σ_bulk = L/(R_bulk A)`, where `R_bulk` is the DC resistance with grain boundaries removed (voids still force detours).
 - `σ_GB = L/(R_GB A)` with `R_GB = R_total − R_bulk`.
 - These are macroscopic values. The fitted voxel σ_bulk and σ_GB are microscopic material constants.
+
+**Shared fit across pressures.** In the summary, the selected tabs with data can be fitted together: each parameter is shared (one value for all tabs; by default the material constants σ_bulk, ε_bulk, σ_GB, ε_GB), per tab (by default Rs, Q, n) or fixed at each tab's value (e.g. L). Each tab keeps its own structure, frequency range and weighting. The result shows the shared values with errors, area-specific GB values, the conditioning, and each tab's weighted SSR next to its own fit's, to compare models with common material constants. Per-tab electrode parameters can also absorb changes; a good fit does not establish structure as the sole cause. Values can be applied to the tabs and the apply undone. Changed settings or model inputs invalidate the result for applying. When δ differs or is fitted per tab, area-specific values and errors (including δ covariance) are reported per tab.
 
 **Is the grid large enough?** The model explanation compares the whole grid with its four quadrants (Nx/2 × Ny/2) under the same conversion: the deviation (quadrant mean − whole) / whole and the spread between quadrants, judged converged below 5 %, borderline up to 20 %, otherwise not converged. A quadrant without a DC path flags percolation-limited conduction. Automatic grain-boundary positions retain the original grid origin; odd dimensions omit the central row or column. This is a size-sensitivity guideline, not a convergence guarantee for larger grids.
 

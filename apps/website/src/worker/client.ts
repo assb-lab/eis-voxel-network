@@ -1,9 +1,15 @@
 import {
+  fitGlobalAsync,
   fitImpedanceAsync,
   toModelParams,
   type DrtResult,
   type FitProgress,
+  type GlobalFitProgress,
+  type GlobalFitResult,
+  type GlobalFitTab,
   type ModelParams,
+  type ParamKey,
+  type ParamMode,
   type Structure,
 } from "@eis/core";
 import {
@@ -243,44 +249,24 @@ export async function simulateAsync(req: Omit<SimulateRequest, "type">): Promise
   };
 }
 
-/** Run a fit with its model evaluations spread over the pool; `cancel` stops it. */
-export function fitAsync(
-  req: Omit<FitRequest, "type">,
-  onProgress: (p: FitProgress) => void,
-): { promise: Promise<FitDone>; cancel: () => void } {
+/**
+ * Run a job that uses the pool; `cancel` drops its queued tasks, stops the
+ * optimiser at its next step and rejects at once with "cancelled".
+ */
+function cancellable<T>(run: (group: number, cancelled: () => boolean) => Promise<T>): {
+  promise: Promise<T>;
+  cancel: () => void;
+} {
   const group = nextGroup++;
   let cancelled = false;
   let rejectOuter: (e: Error) => void = () => {};
-  const promise = new Promise<FitDone>((resolve, reject) => {
+  const promise = new Promise<T>((resolve, reject) => {
     rejectOuter = reject;
     // Start after the caller has the handle, so a cancel right away wins.
     setTimeout(() => {
       if (cancelled) return;
-      fitImpedanceAsync(
-        req.specs,
-        req.opts,
-        req.data,
-        req.settings,
-        (params, freq) => spectra(req.structure, params, freq, group),
-        { onProgress: (prog) => !cancelled && onProgress(prog), shouldStop: () => cancelled },
-      )
-        .then(async (result) => {
-          if (cancelled) return;
-          const { metrics } = await getPool().run<ExtrasOut>(
-            {
-              type: "extras",
-              key: keyOf(req.structure),
-              structure: req.structure,
-              params: toModelParams(result.values, req.opts),
-              measured: null,
-              lambda: 1,
-              currentAt: null,
-              drtMode: "cell",
-            } as ExtrasTask,
-            group,
-          );
-          if (!cancelled) resolve({ result, metrics });
-        })
+      run(group, () => cancelled)
+        .then((v) => !cancelled && resolve(v))
         .catch((err: Error) => !cancelled && reject(err));
     }, 0);
   });
@@ -293,4 +279,64 @@ export function fitAsync(
       rejectOuter(new Error("cancelled"));
     },
   };
+}
+
+/** Macroscopic quantities of a structure, computed on the pool. */
+function metricsOf(structure: Structure, params: ModelParams, group: number) {
+  return getPool()
+    .run<ExtrasOut>(
+      {
+        type: "extras",
+        key: keyOf(structure),
+        structure,
+        params,
+        measured: null,
+        lambda: 1,
+        currentAt: null,
+        drtMode: "cell",
+      } as ExtrasTask,
+      group,
+    )
+    .then((x) => x.metrics);
+}
+
+/** Run a fit with its model evaluations spread over the pool; `cancel` stops it. */
+export function fitAsync(
+  req: Omit<FitRequest, "type">,
+  onProgress: (p: FitProgress) => void,
+): { promise: Promise<FitDone>; cancel: () => void } {
+  return cancellable(async (group, cancelled) => {
+    const result = await fitImpedanceAsync(
+      req.specs,
+      req.opts,
+      req.data,
+      req.settings,
+      (params, freq) => spectra(req.structure, params, freq, group),
+      { onProgress: (prog) => !cancelled() && onProgress(prog), shouldStop: cancelled },
+    );
+    const metrics = await metricsOf(req.structure, toModelParams(result.values, req.opts), group);
+    return { result, metrics };
+  });
+}
+
+export interface GlobalFitRequest {
+  tabs: GlobalFitTab[];
+  modes: Partial<Record<ParamKey, ParamMode>>;
+  maxIterations: number;
+}
+
+/** Fit several tabs at once with shared parameters, spread over the pool. */
+export function globalFitAsync(
+  req: GlobalFitRequest,
+  onProgress: (p: GlobalFitProgress) => void,
+): { promise: Promise<GlobalFitResult>; cancel: () => void } {
+  return cancellable((group, cancelled) =>
+    fitGlobalAsync(
+      req.tabs,
+      req.modes,
+      req.maxIterations,
+      (t, params, freq) => spectra(req.tabs[t].structure, params, freq, group),
+      { onProgress: (prog) => !cancelled() && onProgress(prog), shouldStop: cancelled },
+    ),
+  );
 }
