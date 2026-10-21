@@ -101,7 +101,7 @@ export function DataFitPanel({
     return i > 0 ? p.tabs[i - 1] : null;
   })();
   const r = tab.result;
-  const degenerate = structuralDegeneracies(freeParams(tab.specs, tab.useCpe), tab.structure);
+  const degenerate = structuralDegeneracies(freeParams(tab.specs, tab.useCpe), tab.structure, tab);
   const undetermined = new Set(r?.identifiability?.degenerate.flat() ?? []);
   const available = data
     ? data.freq.filter((f) => f >= tab.fit.fMin && f <= tab.fit.fMax)

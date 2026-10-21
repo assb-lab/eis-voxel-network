@@ -17,6 +17,7 @@ import {
   voidBoundaries,
   withVoidBoundaries,
   type Structure,
+  type ElectrodeContacts,
 } from "@eis/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/index.ts";
@@ -49,6 +50,7 @@ export interface Underlay {
 }
 
 export interface ModelEditorProps {
+  electrodes?: ElectrodeContacts;
   structure: Structure;
   onChange: (s: Structure) => void;
   cellsPerParticle: number;
@@ -211,6 +213,7 @@ export function ModelEditor(props: ModelEditorProps) {
       hoverFace: isBoundaryPaint(paint) && tool === "pen" ? hoverFace : null,
       rect,
       labels,
+      electrodes: props.electrodes,
     });
     // themeSignal is read so theme changes trigger a redraw.
     void themeSignal;
@@ -230,6 +233,7 @@ export function ModelEditor(props: ModelEditorProps) {
     hoverFace,
     labels,
     themeSignal,
+    props.electrodes,
   ]);
 
   useEffect(redraw, [redraw]);
@@ -465,6 +469,7 @@ export function ModelEditor(props: ModelEditorProps) {
       modelSvg(structure, themePalette(), {
         autoGb: props.autoGb,
         cellsPerParticle: props.cellsPerParticle,
+        electrodes: props.electrodes,
         labels: {
           bulk: t("model.bulk"),
           gb: t("model.gb"),

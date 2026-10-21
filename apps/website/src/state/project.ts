@@ -8,6 +8,8 @@ import {
   encodeEdges,
   findPreset,
   generateGrains,
+  validContacts,
+  type ElectrodeContacts,
   type FitResult,
   type Macroscopic,
   type ParamKey,
@@ -57,6 +59,7 @@ export interface Process {
 }
 
 export interface PressureTab {
+  electrodes?: ElectrodeContacts;
   id: string;
   processId: string;
   /** Applied stack pressure [MPa]. */
@@ -318,6 +321,8 @@ export function deserialize(text: string): Project {
     )
       throw new Error("Invalid model options");
     if (!validFitSettings(tab.fit)) throw new Error("Invalid fit settings");
+    if (tab.electrodes !== undefined && !validContacts(tab.electrodes, nx))
+      throw new Error("Invalid electrode contacts");
     if (tab.data !== null) {
       if (!tab.data || typeof tab.data !== "object") throw new Error("Invalid measured spectrum");
       const { freq, re, im, fileName } = tab.data;
@@ -498,7 +503,8 @@ export function sameFitInputs(a: PressureTab, b: PressureTab): boolean {
     a.fit === b.fit &&
     a.cellsPerParticle === b.cellsPerParticle &&
     a.autoGb === b.autoGb &&
-    a.useCpe === b.useCpe
+    a.useCpe === b.useCpe &&
+    a.electrodes === b.electrodes
   );
 }
 
@@ -528,6 +534,7 @@ function continueFrom(last: PressureTab, pressure: number, processId: string): P
   tab.cellsPerParticle = last.cellsPerParticle;
   tab.autoGb = last.autoGb;
   tab.useCpe = last.useCpe;
+  if (last.electrodes) tab.electrodes = structuredClone(last.electrodes);
   tab.fit = { ...last.fit };
   tab.drtLambda = last.drtLambda;
   return tab;

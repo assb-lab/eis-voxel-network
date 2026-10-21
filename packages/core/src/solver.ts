@@ -1,6 +1,15 @@
 import { ComplexBand } from "./band.ts";
 import { hasBoundary } from "./edges.ts";
-import { BULK, EPS0, GB, VOID, type ModelParams, type Structure, voxelSize } from "./model.ts";
+import {
+  BULK,
+  EPS0,
+  GB,
+  VOID,
+  type ModelParams,
+  type Structure,
+  type ElectrodeContacts,
+  voxelSize,
+} from "./model.ts";
 
 /*
  * Nodal network following Eckhardt et al., J. Electrochem. Soc. 168, 090516 (2021):
@@ -22,7 +31,9 @@ const K_GB_CROSS = 1; // half GB voxel crossed: L = δ/2, a = d²
 const K_GB_ALONG = 2; // half GB voxel along the layer: L = d/2, a = δ·d
 const K_VOID = 3; // half void voxel: capacitor, L = d/2, a = d²
 const K_GB_IFACE = 4; // implicit particle boundary: L = δ, a = d²
-const N_KINDS = 5;
+const K_GAP_TOP = 5;
+const K_GAP_BOTTOM = 6;
+const N_KINDS = 7;
 
 export interface Network {
   nx: number;
@@ -73,7 +84,7 @@ function halfKind(s: Structure, x: number, y: number, vertical: boolean): number
 /** Build the network topology for a structure. Numeric values are applied per frequency. */
 export function buildNetwork(
   s: Structure,
-  opts: { cellsPerParticle: number; autoGb: boolean },
+  opts: { cellsPerParticle: number; autoGb: boolean; electrodes?: ElectrodeContacts },
 ): Network {
   const { nx, ny } = s;
   const n = nx * ny;
@@ -143,9 +154,17 @@ export function buildNetwork(
   const botClass = new Int32Array(nx);
   for (let x = 0; x < nx; x++) {
     topNode[x] = index[x];
-    topClass[x] = classOf([halfKind(s, x, 0, true)]);
+    const top = opts.electrodes?.top;
+    const bottom = opts.electrodes?.bottom;
+    topClass[x] = classOf([
+      halfKind(s, x, 0, true),
+      ...(top?.mask[x] === 0 && top.gap > 0 ? [K_GAP_TOP] : []),
+    ]);
     botNode[x] = index[(ny - 1) * nx + x];
-    botClass[x] = classOf([halfKind(s, x, ny - 1, true)]);
+    botClass[x] = classOf([
+      halfKind(s, x, ny - 1, true),
+      ...(bottom?.mask[x] === 0 && bottom.gap > 0 ? [K_GAP_BOTTOM] : []),
+    ]);
   }
 
   // Physical extent: GB voxels crossed by the transport direction are δ thick.
@@ -192,7 +211,11 @@ export function buildNetwork(
  * boundaries are removed from the transport problem: crossing a boundary costs
  * nothing and no current flows along it (used for the apparent bulk resistance).
  */
-function elementValues(p: ModelParams, idealGb = false): { r: Float64Array; c: Float64Array } {
+function elementValues(
+  p: ModelParams,
+  idealGb = false,
+  net?: Network,
+): { r: Float64Array; c: Float64Array } {
   const d = voxelSize(p);
   const a = d * d;
   const r = new Float64Array(N_KINDS);
@@ -212,6 +235,22 @@ function elementValues(p: ModelParams, idealGb = false): { r: Float64Array; c: F
     // Effectively insulating, but finite so GB junction nodes stay connected.
     r[K_GB_ALONG] = 1e12 * r[K_BULK];
     c[K_GB_ALONG] = 0;
+  }
+  if (p.electrodes && net) {
+    // Convert only internal elements to physical sample units. Interface gaps
+    // are then added in physical units and never multiplied by the sample L/H.
+    const scale = scaleFactor(net, p);
+    for (let k = 0; k < K_GAP_TOP; k++) {
+      r[k] *= scale;
+      c[k] /= scale;
+    }
+    for (const [side, kind] of [
+      [p.electrodes.top, K_GAP_TOP],
+      [p.electrodes.bottom, K_GAP_BOTTOM],
+    ] as const) {
+      r[kind] = side.gap > 0 ? Infinity : 0;
+      c[kind] = side.gap > 0 ? (EPS0 * side.eps * (p.area / net.nx)) / side.gap : 0;
+    }
   }
   return { r, c };
 }
@@ -388,9 +427,9 @@ export function sampleImpedance(
   freq: ArrayLike<number>,
   opts: { idealGb?: boolean } = {},
 ): Spectrum {
-  const ev = elementValues(p, opts.idealGb);
+  const ev = elementValues(p, opts.idealGb, net);
   const ws = new Workspace(net);
-  const scale = scaleFactor(net, p);
+  const scale = p.electrodes ? 1 : scaleFactor(net, p);
   const out: Spectrum = {
     freq: Float64Array.from(freq),
     re: new Float64Array(freq.length),
@@ -434,7 +473,7 @@ export function simulate(s: Structure, p: ModelParams, freq: ArrayLike<number>):
 
 /** Whether a resistive path joins the electrodes with all capacitors open. */
 export function hasDcPath(net: Network, p: ModelParams, idealGb = false): boolean {
-  const ev = elementValues(p, idealGb);
+  const ev = elementValues(p, idealGb, net);
   const parent = Int32Array.from({ length: net.n + 2 }, (_, i) => i);
   const root = (node: number): number => {
     while (parent[node] !== node) {
@@ -468,7 +507,7 @@ export function hasDcPath(net: Network, p: ModelParams, idealGb = false): boolea
  */
 export function currentMap(s: Structure, p: ModelParams, f: number): Float64Array {
   const net = buildNetwork(s, p);
-  const ev = elementValues(p);
+  const ev = elementValues(p, false, net);
   const ws = new Workspace(net);
   solveAt(net, ev, 2 * Math.PI * f, ws);
   const { vRe, vIm, uRe, uIm, yRe, yIm } = ws;

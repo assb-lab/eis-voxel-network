@@ -1,4 +1,4 @@
-import { BULK, GB, VOID, type Structure } from "@eis/core";
+import { BULK, GB, VOID, type Structure, type ElectrodeContacts } from "@eis/core";
 import type { Palette } from "./draw.ts";
 
 /**
@@ -9,6 +9,7 @@ export function modelSvg(
   s: Structure,
   p: Palette,
   o: {
+    electrodes?: ElectrodeContacts;
     autoGb: boolean;
     cellsPerParticle: number;
     labels: {
@@ -45,6 +46,17 @@ export function modelSvg(
     `<text x="${f(gx + gw / 2)}" y="${f(gy + gh + E / 2 + 2.2)}" font-size="6" fill="#ffffff" text-anchor="middle">${o.labels.bottom}</text>`,
   );
   const gap = cs > 4 ? 0.3 : 0;
+  if (o.electrodes)
+    for (const [side, yy] of [
+      [o.electrodes.top, gy - 2],
+      [o.electrodes.bottom, gy + gh],
+    ] as const)
+      side.mask.forEach((v, x) => {
+        if (!v)
+          out.push(
+            `<rect x="${f(gx + x * cs)}" y="${f(yy)}" width="${f(cs)}" height="2" fill="#ffffff" stroke="#b91c1c" stroke-width="0.5"/>`,
+          );
+      });
   for (let y = 0; y < s.ny; y++)
     for (let x = 0; x < s.nx; x++) {
       const c = s.cells[y * s.nx + x];

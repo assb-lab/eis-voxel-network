@@ -2,6 +2,7 @@ import {
   logFrequencies,
   specValues,
   toModelParams,
+  resizeContacts,
   type FitProgress,
   type Structure,
 } from "@eis/core";
@@ -16,6 +17,7 @@ import type { SimulateResult } from "../worker/compute.ts";
 import { fitAsync, simulateAsync } from "../worker/client.ts";
 import { DataFitPanel } from "./DataFitPanel.tsx";
 import { NumInput, ParamForm } from "./ParamForm.tsx";
+import { ElectrodePanel } from "./ElectrodePanel.tsx";
 
 const DEFAULT_FREQ = Array.from(logFrequencies(1e7, 0.1, 8));
 
@@ -38,7 +40,12 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
 
   // Parameters for display: live fit progress overrides the stored values.
   const values = progress?.values ?? specValues(tab.specs);
-  const opts = { cellsPerParticle: tab.cellsPerParticle, autoGb: tab.autoGb, useCpe: tab.useCpe };
+  const opts = {
+    cellsPerParticle: tab.cellsPerParticle,
+    autoGb: tab.autoGb,
+    useCpe: tab.useCpe,
+    electrodes: tab.electrodes,
+  };
   const params = toModelParams(values, opts);
   const paramsKey = JSON.stringify(params);
   const freq = tab.data?.freq ?? DEFAULT_FREQ;
@@ -158,13 +165,20 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
           <ModelEditor
             key={tab.id}
             structure={tab.structure}
-            onChange={(s: Structure) => updateTab(tab.id, { structure: s, result: null })}
+            onChange={(s: Structure) =>
+              updateTab(tab.id, (cur) => ({
+                structure: s,
+                result: null,
+                ...(cur.electrodes ? { electrodes: resizeContacts(cur.electrodes, s.nx) } : {}),
+              }))
+            }
             cellsPerParticle={tab.cellsPerParticle}
             autoGb={tab.autoGb}
             underlay={tab.underlay}
             onUnderlayChange={(u) => updateTab(tab.id, { underlay: u })}
             current={showCurrent ? sim?.current : null}
             name={fileStem(tab)}
+            electrodes={tab.electrodes}
           />
         </div>
         <section className="card current-card">
@@ -192,6 +206,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
           </div>
           <p className="hint small muted">{t("current.hint")}</p>
         </section>
+        <ElectrodePanel tab={tab} busy={busy} />
         <ParamForm tab={tab} busy={busy} />
       </div>
       <div className="workspace-right">

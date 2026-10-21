@@ -1,6 +1,6 @@
 import type { ParamKey } from "./fit.ts";
 import { symmetricEigen, zeros } from "./linalg.ts";
-import { EPS0, GB, type Structure } from "./model.ts";
+import { EPS0, GB, type ElectrodeContacts, type Structure } from "./model.ts";
 
 /*
  * Parameter combinations the impedance cannot resolve.
@@ -26,10 +26,22 @@ const GROUPS: (InvariantGroup & { faceGbOnly: boolean })[] = [
 ];
 
 /** Invariant groups whose parameters are all free, so the fit cannot determine them. */
-export function structuralDegeneracies(free: readonly ParamKey[], s: Structure): InvariantGroup[] {
+export function structuralDegeneracies(
+  free: readonly ParamKey[],
+  s: Structure,
+  opts?: { electrodes?: ElectrodeContacts },
+): InvariantGroup[] {
   const legacy = s.cells.includes(GB);
+  const fixedGap =
+    opts?.electrodes &&
+    [opts.electrodes.top, opts.electrodes.bottom].some(
+      (side) => side.gap > 0 && side.mask.includes(0),
+    );
   return GROUPS.filter(
-    (g) => !(g.faceGbOnly && legacy) && g.keys.every((k) => free.includes(k)),
+    (g) =>
+      !(g.faceGbOnly && legacy) &&
+      !(g.id === "sampleScale" && fixedGap) &&
+      g.keys.every((k) => free.includes(k)),
   ).map(({ id, keys }) => ({ id, keys }));
 }
 
