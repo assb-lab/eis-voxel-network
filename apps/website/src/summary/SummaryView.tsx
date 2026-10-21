@@ -82,10 +82,16 @@ export function SummaryView({ project }: { project: Project }) {
   const toMs = (a: number[]) => a.map((x) => x * 10);
   const pAxis = { label: "$P$", unit: "MPa", pad: 0.06 };
 
+  // Microscopic (fitted voxel) conductivities.
   const sigma = [
     ...trend("$σ$_{bulk}", P, toMs(v("sigmaBulk")), 0, toMs(err("sigmaBulk"))),
     ...trend("$σ$_{GB}", P, toMs(v("sigmaGb")), 1, toMs(err("sigmaGb"))),
+  ];
+  // Apparent (macroscopic) conductivities L / (R A) of the whole sample.
+  const sigmaApp = [
     ...trend("$σ$_{total}", P, toMs(m((s) => s.metrics.sigmaTotal)), 2),
+    ...trend("$σ$_{bulk}", P, toMs(m((s) => s.metrics.sigmaBulkApparent)), 0),
+    ...trend("$σ$_{GB}", P, toMs(m((s) => s.metrics.sigmaGbApparent)), 3),
   ];
   const eps = [
     ...trend("$ε$_{r,bulk}", P, v("epsBulk"), 0, err("epsBulk")),
@@ -187,6 +193,16 @@ export function SummaryView({ project }: { project: Project }) {
       csv: (r) => (r.sim ? String(r.sim.metrics.sigmaTotal * 10) : ""),
     },
     {
+      head: "$σ$_{bulk,app} (mS cm⁻¹)",
+      get: (r) => (r.sim ? fmtNum(r.sim.metrics.sigmaBulkApparent * 10, 4) : "…"),
+      csv: (r) => (r.sim ? String(r.sim.metrics.sigmaBulkApparent * 10) : ""),
+    },
+    {
+      head: "$σ$_{GB,app} (mS cm⁻¹)",
+      get: (r) => (r.sim ? fmtNum(r.sim.metrics.sigmaGbApparent * 10, 4) : "…"),
+      csv: (r) => (r.sim ? String(r.sim.metrics.sigmaGbApparent * 10) : ""),
+    },
+    {
       head: "$R$_{total} (Ω)",
       get: (r) => (r.sim ? formatSi(r.sim.metrics.rTotal, "") : "…"),
       csv: (r) => (r.sim ? String(r.sim.metrics.rTotal) : ""),
@@ -260,6 +276,28 @@ export function SummaryView({ project }: { project: Project }) {
       </section>
 
       <div className="figure-grid">
+        <PlotCard
+          title={t("summary.sigmaApparent")}
+          name="summary_conductivity_apparent"
+          csv={() =>
+            seriesCsv(
+              sigmaApp.filter((s) => s.label),
+              "P/MPa",
+              "sigma/mS cm-1",
+            )
+          }
+        >
+          {(ref) => (
+            <Plot
+              svgRef={ref}
+              series={sigmaApp}
+              x={pAxis}
+              y={{ label: "$σ$", unit: "mS cm⁻¹", scale: "log" }}
+              legend="br"
+              emptyText={t("plot.empty")}
+            />
+          )}
+        </PlotCard>
         <PlotCard
           title={t("summary.sigma")}
           name="summary_conductivity"

@@ -156,7 +156,7 @@ export const en = {
   "summary.hint":
     "Values are the current parameters of each tab (fitted values after a fit, ±1σ where available). Click a row to open the tab.",
   "summary.open": "Open this tab",
-  "summary.sigma": "Conductivity vs pressure",
+  "summary.sigma": "Fitted voxel conductivity (σ_bulk, σ_GB) vs pressure",
   "summary.resistance": "Resistance vs pressure",
   "summary.permittivity": "Permittivity vs pressure",
   "summary.capacitance": "Capacitance vs pressure",
@@ -191,6 +191,10 @@ export const en = {
   "onb.tabs.title": "Pressure series and summary",
   "onb.tabs.body":
     "Add a tab for every stack pressure — a new tab starts from the previous one's model and parameters. The Σ Summary tab plots the fitted conductivities, resistances, permittivities and void fractions against pressure.\nProjects are saved automatically in this browser; use Save / Open to keep them as files. Try the demo project to see a complete LLZO pressure series.",
+  "plot.conductivity": "Conductivity",
+  "metric.sigmaBulk": "σ_bulk (apparent)",
+  "metric.sigmaGb": "σ_GB (apparent)",
+  "summary.sigmaApparent": "Apparent conductivity (total / bulk / GB) vs pressure",
   "export.svgHint": "Export as vector SVG (3.25 in, ACS single column)",
   "export.pngHint": "Export as PNG at 600 dpi",
 } as const;

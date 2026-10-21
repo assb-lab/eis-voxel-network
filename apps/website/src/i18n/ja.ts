@@ -99,9 +99,9 @@ export const ja: Record<MessageKey, string> = {
   "param.group.material": "材料",
   "param.group.geometry": "形状",
   "param.group.electrode": "電極・配線",
-  "param.sigmaBulk": "バルク伝導率",
+  "param.sigmaBulk": "バルク導電率",
   "param.epsBulk": "バルク比誘電率",
-  "param.sigmaGb": "粒界伝導率",
+  "param.sigmaGb": "粒界導電率",
   "param.epsGb": "粒界比誘電率",
   "param.delta": "粒界厚み",
   "param.epsVoid": "Void 比誘電率",
@@ -156,7 +156,7 @@ export const ja: Record<MessageKey, string> = {
   "summary.hint":
     "各タブの現在のパラメータ（フィット後はフィット値、可能なら ±1σ）。行をクリックするとタブを開きます。",
   "summary.open": "このタブを開く",
-  "summary.sigma": "伝導率 vs 圧力",
+  "summary.sigma": "フィットした微視的導電率（σ_bulk, σ_GB）vs 圧力",
   "summary.resistance": "抵抗 vs 圧力",
   "summary.permittivity": "誘電率 vs 圧力",
   "summary.capacitance": "キャパシタンス vs 圧力",
@@ -190,7 +190,11 @@ export const ja: Record<MessageKey, string> = {
     "「フィット」でネットワーク全体の Levenberg–Marquardt フィットをバックグラウンドで実行します。ナイキスト（1:1）、ボード線図、DRT、キャパシタンス、誘電率で測定とモデルを比較できます。ドラッグでズーム、ダブルクリックで戻ります。\n図は ACS ガイドライン（Arial、内向き・ミラー目盛り）に準拠し、SVG・600 dpi PNG・CSV で出力できます。",
   "onb.tabs.title": "圧力シリーズとサマリー",
   "onb.tabs.body":
-    "圧力ごとにタブを追加します。新しいタブは直前のタブのモデルとパラメータを引き継ぎます。Σ サマリーでは伝導率・抵抗・誘電率・void 率などを圧力に対してプロットします。\nプロジェクトはブラウザに自動保存されます。「保存 / 開く」でファイルとして保管できます。デモプロジェクトで LLZO の圧力シリーズ一式を試せます。",
+    "圧力ごとにタブを追加します。新しいタブは直前のタブのモデルとパラメータを引き継ぎます。Σ サマリーでは導電率・抵抗・誘電率・void 率などを圧力に対してプロットします。\nプロジェクトはブラウザに自動保存されます。「保存 / 開く」でファイルとして保管できます。デモプロジェクトで LLZO の圧力シリーズ一式を試せます。",
+  "plot.conductivity": "導電率",
+  "metric.sigmaBulk": "σ_bulk（見かけ）",
+  "metric.sigmaGb": "σ_GB（見かけ）",
+  "summary.sigmaApparent": "見かけの導電率（total / bulk / GB）vs 圧力",
   "export.svgHint": "ベクター SVG で出力（3.25 in, ACS 1 段幅）",
   "export.pngHint": "600 dpi の PNG で出力",
 };

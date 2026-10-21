@@ -115,6 +115,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
       model: sim?.model,
       drtMeasured: sim?.drtMeasured ?? undefined,
       drtModel: sim?.drtModel,
+      metrics: sim?.metrics,
       area: tab.specs.area.value,
       thickness: tab.specs.thickness.value,
     }),
