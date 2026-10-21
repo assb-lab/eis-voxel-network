@@ -250,3 +250,69 @@ describe("command-line behaviour", () => {
     expect(PARAM_KEYS).toContain("sigmaGb");
   });
 });
+
+describe("review regressions", () => {
+  test.each([
+    ["fit", "--format", "csv"],
+    ["inspect", "--format", "nonsense"],
+    ["simulate", "--max-iter", "1"],
+    ["fit", "--shared", "sigmaGb"],
+    ["drt", "--source", "data", "--fmin", "10"],
+    ["sweep", "--param", "sigmaGb,rs", "--min", "1e-6", "--max", "1e-4"],
+    ["constructor"],
+  ])("rejects ignored or unsupported options: %j", async (...args) => {
+    const [cmd, ...opts] = args;
+    const r = await run([cmd, "p.json", ...opts], { "p.json": text });
+    expect(r.code).toBe(2);
+    expect(r.stdout).toBe("");
+  });
+  test("result and fitted project cannot overwrite each other even with force", async () => {
+    const files = { "p.json": text };
+    const r = await run(
+      ["fit", "p.json", "--output", "same.json", "--write", "same.json", "--force"],
+      files,
+    );
+    expect(r.code).toBe(2);
+    expect(r.stderr).toContain("different");
+    expect(Object.keys(files)).toEqual(["p.json"]);
+  });
+  test("global fit exposes per-tab GB areal quantities when delta is individual", async () => {
+    const p = fixture();
+    p.tabs = p.tabs.slice(0, 2);
+    const r = await run(
+      [
+        "fit-global",
+        "p.json",
+        "--shared",
+        "sigmaGb,epsGb",
+        "--individual",
+        "delta",
+        "--max-iter",
+        "1",
+      ],
+      { "p.json": serialize(p) },
+    );
+    const app = fitGlobal(
+      p.tabs.map(globalTab),
+      { sigmaGb: "shared", epsGb: "shared", delta: "individual" },
+      1,
+    );
+    const out = JSON.parse(r.stdout);
+    expect(out.tabs.map((t: { gbAreal: unknown }) => t.gbAreal)).toEqual(
+      app.gbArealByTab!.map((v) => JSON.parse(JSON.stringify(v))),
+    );
+  });
+  test("CSV spectra retain model parameters and options for reproducibility", async () => {
+    const r = await run(["simulate", "p.json"], { "p.json": text });
+    expect(r.stdout).toContain("# params:");
+    expect(r.stdout).toContain("# options:");
+  });
+});
+
+test("generated frequency sweeps respect the project point limit", async () => {
+  const r = await run(["simulate", "p.json", "--fmin", "1e-300", "--fmax", "1e300"], {
+    "p.json": text,
+  });
+  expect(r.code).toBe(2);
+  expect(r.stderr).toContain("2048");
+});

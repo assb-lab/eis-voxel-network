@@ -2,6 +2,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { main } from "./main.ts";
+import { sameFile } from "./paths.ts";
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -17,4 +18,5 @@ process.exitCode = await main(process.argv.slice(2), {
   stderr: (text) => void process.stderr.write(text),
   resolve: (path) => resolve(path),
   now: () => new Date(),
+  sameFile,
 });

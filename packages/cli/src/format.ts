@@ -38,7 +38,9 @@ export function toCsv(
   const lines: string[] = [];
   if (comments)
     for (const [k, v] of Object.entries(comments))
-      lines.push(`# ${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`);
+      lines.push(
+        `# ${k}: ${typeof v === "string" ? v.replaceAll("\r", "\\r").replaceAll("\n", "\\n") : JSON.stringify(v)}`,
+      );
   lines.push(header.map(cell).join(","));
   for (const r of rows) lines.push(r.map(cell).join(","));
   return lines.join("\n") + "\n";

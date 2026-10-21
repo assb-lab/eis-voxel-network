@@ -22,6 +22,7 @@ import {
 } from "@eis/core";
 import {
   SUMMARY,
+  MAX_SPECTRUM_POINTS,
   defaultModes,
   deserialize,
   effectiveEndCorrection,
@@ -51,6 +52,8 @@ export interface Io {
   stderr(text: string): void;
   /** Absolute form of a path, to refuse overwriting the input. */
   resolve(path: string): string;
+  /** Filesystem identity, including symlinks and hard links (CLI adapter). */
+  sameFile?(a: string, b: string): Promise<boolean>;
   now(): Date;
 }
 
@@ -161,6 +164,11 @@ function frequencies(tab: PressureTab, opts: Options): { freq: number[]; source:
   const fmax = num(opts, "fmax", 1e7)!;
   const per = int(opts, "per-decade", 8, 1, 100);
   if (!(fmin > 0) || !(fmax > fmin)) throw new UsageError("Need 0 < --fmin < --fmax");
+  const points = Math.max(2, Math.round(Math.log10(fmax / fmin) * per) + 1);
+  if (!Number.isFinite(points) || points > MAX_SPECTRUM_POINTS)
+    throw new UsageError(
+      `Frequency sweep exceeds ${MAX_SPECTRUM_POINTS} points; narrow the range or reduce --per-decade`,
+    );
   return { freq: Array.from(logFrequencies(fmax, fmin, per)), source: "sweep" };
 }
 
@@ -202,15 +210,19 @@ function formatOf(ctx: Context, fallback: "json" | "csv"): "json" | "csv" {
 
 async function emit(ctx: Context, text: string): Promise<void> {
   if (ctx.opts.output) {
-    guardInput(ctx, ctx.opts.output, "--output");
+    await guardInput(ctx, ctx.opts.output, "--output");
     await ctx.io.writeText(ctx.opts.output, text);
     ctx.io.stderr(`wrote ${ctx.opts.output}\n`);
   } else ctx.io.stdout(text);
 }
 
 /** Never overwrite the input project unless --force. */
-function guardInput(ctx: Context, path: string, flag: string): void {
-  if (ctx.input !== "-" && ctx.io.resolve(path) === ctx.io.resolve(ctx.input) && !ctx.opts.force)
+async function sameFile(ctx: Context, a: string, b: string): Promise<boolean> {
+  return ctx.io.sameFile ? ctx.io.sameFile(a, b) : ctx.io.resolve(a) === ctx.io.resolve(b);
+}
+
+async function guardInput(ctx: Context, path: string, flag: string): Promise<void> {
+  if (ctx.input !== "-" && !ctx.opts.force && (await sameFile(ctx, path, ctx.input)))
     throw new UsageError(`${flag} would overwrite the input project; pass --force to allow it`);
 }
 
@@ -324,7 +336,7 @@ function simulateCmd(ctx: Context) {
     return toCsv(
       ["freq_Hz", "Zre_Ohm", "Zim_Ohm", "Zre_sample_Ohm", "Zim_sample_Ohm"],
       freq.map((f, i) => [f, model.re[i], model.im[i], sample.re[i], sample.im[i]]),
-      ctx.opts.plain ? null : { ...m, frequencies: source },
+      ctx.opts.plain ? null : { ...m, frequencies: source, params, options: tabModelOptions(tab) },
     );
   return toJson({
     meta: m,
@@ -366,7 +378,7 @@ function drtCmd(ctx: Context) {
     im = Array.from(z.im);
   }
   const drt = computeDrt(freq, re, im, { lambda });
-  const m = meta(ctx, tab);
+  const m = { ...meta(ctx, tab), params, options: tabModelOptions(tab) };
   if (formatOf(ctx, "csv") === "csv")
     return toCsv(
       ["tau_s", "gamma_Ohm"],
@@ -392,7 +404,7 @@ async function fitCmd(ctx: Context) {
   });
   const metrics = macroscopic(tab.structure, toModelParams(result.values, opts));
   if (ctx.opts.write) {
-    guardInput(ctx, ctx.opts.write, "--write");
+    await guardInput(ctx, ctx.opts.write, "--write");
     const at = ctx.io.now().toISOString();
     const project: Project = {
       ...ctx.project,
@@ -438,7 +450,7 @@ async function fitGlobalCmd(ctx: Context) {
   const maxIterations = int(ctx.opts, "max-iter", 100, 1, 500);
   const r = fitGlobal(tabs.map(globalTab), modes, maxIterations, { onProgress: progress(ctx) });
   if (ctx.opts.write) {
-    guardInput(ctx, ctx.opts.write, "--write");
+    await guardInput(ctx, ctx.opts.write, "--write");
     const project: Project = {
       ...p,
       tabs: p.tabs.map((t) => {
@@ -476,6 +488,7 @@ async function fitGlobalCmd(ctx: Context) {
       stdErr: r.stdErr[i],
       ssr: r.ssr[i],
       ssrOwnFit: individualSsr(t),
+      gbAreal: r.gbArealByTab?.[i] ?? null,
     })),
   });
 }
@@ -492,7 +505,9 @@ function rveCmd(ctx: Context) {
 
 function sweepCmd(ctx: Context) {
   const tab = selectTab(ctx.project, ctx.opts.tab);
-  const [key] = keyList(ctx.opts.param, "param");
+  const keys = keyList(ctx.opts.param, "param");
+  if (keys.length !== 1) throw new UsageError("--param needs exactly one parameter");
+  const [key] = keys;
   if (!key) throw new UsageError("--param is required");
   const lo = num(ctx.opts, "min");
   const hi = num(ctx.opts, "max");
@@ -519,7 +534,13 @@ function sweepCmd(ctx: Context) {
       spectrum: ctx.opts.spectra ? spectraOf(tab, params, freq).model : null,
     };
   });
-  const m = { ...meta(ctx, tab), param: key, scale };
+  const m = {
+    ...meta(ctx, tab),
+    param: key,
+    scale,
+    params: tabModelParams(tab),
+    options: tabModelOptions(tab),
+  };
   if (formatOf(ctx, "csv") === "json")
     return toJson({ meta: m, settings: { param: key, values, frequencies: freq }, points });
   const comments = ctx.opts.plain ? null : m;
@@ -570,12 +591,54 @@ export async function runCommand(
   input: string,
   opts: Options,
 ): Promise<void> {
-  const run = COMMANDS[command];
+  const run = Object.hasOwn(COMMANDS, command) ? COMMANDS[command] : undefined;
   if (!run) throw new UsageError(`Unknown command "${command}"`);
   const project = await loadProject(io, input);
   // Refuse to overwrite the input before any long computation.
   const ctx = { io, command, input, project, opts };
-  if (opts.output) guardInput(ctx, opts.output, "--output");
-  if (opts.write) guardInput(ctx, opts.write, "--write");
+  validateOptions(ctx);
+  if (opts.output) await guardInput(ctx, opts.output, "--output");
+  if (opts.write) await guardInput(ctx, opts.write, "--write");
+  if (opts.output && opts.write && (await sameFile(ctx, opts.output, opts.write)))
+    throw new UsageError("--output and --write must use different files");
   await emit(ctx, await run(ctx));
+}
+
+/** Fail before computing or writing when an option would otherwise be ignored. */
+function validateOptions(ctx: Context): void {
+  const frequency = ["fmin", "fmax", "per-decade"];
+  const allowed: Record<string, string[]> = {
+    inspect: [],
+    simulate: ["tab", "plain", ...frequency],
+    drt: ["tab", "plain", "source", "mode", "lambda", ...frequency],
+    fit: ["tab", "max-iter", "write", "progress"],
+    "fit-global": ["tabs", "shared", "individual", "max-iter", "write", "progress"],
+    rve: ["tab"],
+    sweep: ["tab", "plain", "param", "min", "max", "steps", "scale", "spectra", ...frequency],
+  };
+  for (const [key, value] of Object.entries(ctx.opts))
+    if (
+      value !== undefined &&
+      !["output", "format", "force", ...allowed[ctx.command]].includes(key)
+    )
+      throw new UsageError(`--${key} is not supported by ${ctx.command}`);
+  const jsonOnly = ["inspect", "fit", "fit-global", "rve"].includes(ctx.command);
+  const format = formatOf(ctx, jsonOnly ? "json" : "csv");
+  if (jsonOnly && format !== "json")
+    throw new UsageError(`${ctx.command} supports only JSON output`);
+  if (
+    ctx.command === "drt" &&
+    (ctx.opts.source ?? (selectTab(ctx.project, ctx.opts.tab).data ? "data" : "model")) ===
+      "data" &&
+    frequency.some((k) => ctx.opts[k as keyof Options] !== undefined)
+  )
+    throw new UsageError(
+      "Frequency options require drt --source model; measured data keep their frequencies",
+    );
+  if (
+    ctx.command === "sweep" &&
+    !ctx.opts.spectra &&
+    frequency.some((k) => ctx.opts[k as keyof Options] !== undefined)
+  )
+    throw new UsageError("Frequency options require sweep --spectra");
 }

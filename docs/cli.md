@@ -15,16 +15,16 @@ node packages/cli/dist/eis-voxel.mjs --help
 ## Input
 
 - A project saved by the web app (**Save** → `.eisvoxel.json`, format v2; v1 files are migrated). `-` reads the project from stdin.
-- The input is never modified. `--output` and `--write` refuse to write to the input path unless `--force` is given.
+- The input is never modified. Symlinks, hard links and symlinked parent directories are checked as aliases of the same file. Result (`--output`) and project (`--write`) paths must be different, even with `--force`. `--output` and `--write` refuse to write to the input path unless `--force` is given.
 - `--tab` selects a pressure tab by id, by 1-based position (as `inspect` lists them), or by pressure in MPa (`--tab 150` or `--tab 150MPa`) when only one tab has it. Without `--tab`, the project's active tab is used.
 
 ## Output
 
 - stdout carries only the result. Messages, `wrote <file>` notices and `--progress` lines go to stderr.
 - JSON: two-space indented. Every JSON result has a `meta` object: `tool`, `version`, `command`, `input`, `tab` (`id`, `index`, `process`, `pressureMPa`, `label`) when a tab is involved, `units`, `createdAt`.
-- CSV: one header row. Unless `--plain` is given, `# key: value` comment lines with the same metadata come first (pandas: `read_csv(..., comment="#")`).
+- CSV: one header row. Unless `--plain` is given, `# key: value` comment lines with the same metadata plus model `params` and `options` come first (pandas: `read_csv(..., comment="#")`).
 - Units: SI throughout (Hz, Ω, F, S/m, m; permittivities relative). Non-finite numbers (∞, NaN) are `null` in JSON and empty in CSV, e.g. `rTotal` without a DC path.
-- `--format json|csv` overrides the default format of a command; an `--output` ending in `.json` or `.csv` sets it too.
+- `--format json|csv` selects the format; `simulate`, `drt` and `sweep` support both. `inspect`, `fit`, `fit-global` and `rve` are JSON-only and reject CSV. An `--output` ending in `.json` or `.csv` sets the format too. Options unsupported by the selected command are rejected before computation or writing. Frequency options apply only to model DRT or spectral sweeps; generated spectra are limited to 2,048 points.
 - Exit codes: `0` success, `1` input or computation error, `2` usage error.
 
 ## Commands
@@ -54,7 +54,8 @@ JSON: `{ meta, settings: { frequencies: "measured"|"default"|"sweep", params, op
 
 ### fit-global (JSON)
 
-`{ meta, settings: { modes, maxIterations, tabs }, shared: { key: { value, err } }, gbAreal, chi2, totalSsr, iterations, converged, condition, degenerate, tabs: [{ id, pressureMPa, process, values, stdErr, ssr, ssrOwnFit }] }`.
+`{ meta, settings: { modes, maxIterations, tabs }, shared: { key: { value, err } }, gbAreal, chi2, totalSsr, iterations, converged, condition, degenerate, tabs: [{ id, pressureMPa, process, values, stdErr, ssr, ssrOwnFit, gbAreal }] }`.
+Each tab’s `gbAreal` contains `rGbA`, `cGbA`, `rErr`, `cErr` (SI), including when δ is fitted individually; unavailable values are null.
 `ssr` is the weighted residual sum of squares of the tab in the shared fit; `ssrOwnFit` is estimated from the tab's last separate fit (null if none).
 
 ### rve (JSON)

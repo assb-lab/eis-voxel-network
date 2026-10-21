@@ -22,7 +22,7 @@ Options
   -t, --tab <id|n|P>     Tab: id, 1-based position, or pressure in MPa if unique
                          (default: the active tab)
   -o, --output <file>    Write the result to a file instead of stdout
-  -f, --format json|csv  Output format (default per command, or from the --output extension)
+  -f, --format json|csv  Output format (simulate/drt/sweep: JSON or CSV; others: JSON)
       --plain            CSV without the leading "# key: value" metadata lines
       --progress         Report fit iterations on stderr
       --fmin, --fmax, --per-decade <n>
@@ -100,7 +100,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
   }
   const [command, input, ...rest] = positionals;
   try {
-    if (!(command in COMMANDS)) throw new UsageError(`Unknown command "${command}"`);
+    if (!Object.hasOwn(COMMANDS, command)) throw new UsageError(`Unknown command "${command}"`);
     if (!input) throw new UsageError(`${command}: missing project file (or "-" for stdin)`);
     if (rest.length) throw new UsageError(`Unexpected arguments: ${rest.join(" ")}`);
     await runCommand(io, command, input, values as Options);
