@@ -9,6 +9,7 @@ export function PlotCard({
   csv,
   children,
   className,
+  controls,
 }: {
   title: ReactNode;
   /** File name stem for exports. */
@@ -16,6 +17,8 @@ export function PlotCard({
   csv?: () => string;
   children: (ref: Ref<SVGSVGElement>) => ReactNode;
   className?: string;
+  /** Extra header controls (e.g. a view switch), shown before the export buttons. */
+  controls?: ReactNode;
 }) {
   const t = useT();
   const ref = useRef<SVGSVGElement>(null);
@@ -24,6 +27,7 @@ export function PlotCard({
       <h2>
         {title}
         <span className="spacer" />
+        {controls}
         <button
           type="button"
           className="btn small"
