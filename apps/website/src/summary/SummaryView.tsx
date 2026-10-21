@@ -30,6 +30,7 @@ import {
   type Project,
 } from "../state/project.ts";
 import { processName } from "../tabs/TabBar.tsx";
+import { GlobalFitPanel } from "./GlobalFitPanel.tsx";
 import type { SimulateResult } from "../worker/compute.ts";
 import { simulateAsync } from "../worker/client.ts";
 
@@ -486,6 +487,8 @@ export function SummaryView({ project }: { project: Project }) {
           </table>
         </div>
       </section>
+
+      <GlobalFitPanel project={project} />
 
       <div className="figure-grid">
         <PlotCard

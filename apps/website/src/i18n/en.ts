@@ -271,6 +271,25 @@ export const en = {
     "Pressure is a label: each pressure tab has its own structure and parameters; it does not enter the equations.",
   "explain.limitLegacy":
     "This structure has legacy GB voxels, whose along/across geometry depends on the drawing. Convert them to face boundaries for quantitative work.",
+  "global.title": "Shared fit across pressures",
+  "global.hint":
+    "Fit the selected tabs at once. Shared parameters take one value for all of them (e.g. the material constants), individual ones one value per tab (e.g. the electrode), fixed ones keep each tab's own value (e.g. L). Each tab keeps its own structure, frequency range and weighting. If the shared fit is nearly as good as the separate ones, the structure alone explains the pressure dependence.",
+  "global.tabs": "Tabs (with data)",
+  "global.params": "Parameters",
+  "global.shared": "shared",
+  "global.individual": "per tab",
+  "global.fixed": "fixed",
+  "global.start": "start",
+  "global.run": "Fit {n} tabs together",
+  "global.needTwo": "Select at least two tabs.",
+  "global.noData": "No tab has measured data yet.",
+  "global.result": "Shared fit",
+  "global.ssr": "SSR (shared fit)",
+  "global.ssrOwn": "SSR (own fit)",
+  "global.ssrHint":
+    "SSR: weighted residual sum of squares of each tab. The own-fit value is recovered from the tab's last separate fit (approximate). A much larger SSR in the shared fit means a shared value cannot describe that tab.",
+  "global.apply": "Apply to the tabs",
+  "global.undo": "Undo apply",
   "fit.undetermined": "not determined",
   "fit.undeterminedHint":
     "The spectrum cannot determine this parameter while the others in its set are free.",

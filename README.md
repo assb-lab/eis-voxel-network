@@ -61,6 +61,20 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 電極間に抵抗経路がない構造（全 Void や試料を横断する Void 層など）では、`R_total = ∞`、`σ_total = 0` です。抵抗差から粒界成分を定義できない場合は欠測表示にします。接続している構造の DC 抵抗は低周波（10⁻⁷ Hz）で近似します。
 
+### 圧力間の共有フィット
+
+サマリーの「圧力間の共有フィット」で、選んだタブ（測定データあり）をまとめてフィットします。
+
+- パラメータごとに選びます
+  - **共有**: 全タブで 1 つの値（既定は σ_bulk、ε_bulk、σ_GB、ε_GB）
+  - **タブごと**: 各タブの値（既定は R_s、Q、n）
+  - **固定**: 各タブの値のまま（L など）
+- 構造・周波数範囲・重みは各タブのものを使います
+- 共有した値と誤差、面積比量、条件数と決まらない組、タブごとの残差二乗和（共有と個別）を表示します
+- 共有フィットでも残差がほとんど増えなければ、圧力依存は構造の違いだけで説明できます
+- 「各タブに反映」で値を各タブへ書き込み、取り消すこともできます
+- 共有パラメータの初期値と範囲は、最初に選んだタブのものを使います
+
 ### フィットで決まるもの・決まらないもの
 
 次の組はスペクトルが厳密に変わらないため、全員を同時にフィットしても一意に決まりません（面の粒界のとき）。
@@ -232,6 +246,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 - `σ_bulk = L/(R_bulk A)`, where `R_bulk` is the DC resistance with grain boundaries removed (voids still force detours).
 - `σ_GB = L/(R_GB A)` with `R_GB = R_total − R_bulk`.
 - These are macroscopic values. The fitted voxel σ_bulk and σ_GB are microscopic material constants.
+
+**Shared fit across pressures.** In the summary, the selected tabs with data can be fitted together: each parameter is shared (one value for all tabs; by default the material constants σ_bulk, ε_bulk, σ_GB, ε_GB), per tab (by default Rs, Q, n) or fixed at each tab's value (e.g. L). Each tab keeps its own structure, frequency range and weighting. The result shows the shared values with errors, area-specific GB values, the conditioning, and each tab's weighted SSR next to its own fit's, so one can judge whether the structure alone explains the pressure dependence. Values can be applied to the tabs and the apply undone.
 
 **What a fit can determine.** With face boundaries the spectrum is exactly unchanged when (δ, σ_GB, ε_GB) or (D_p, δ) are scaled together, when grain size is traded for boundary properties via (D_p, σ_GB, ε_GB), and when only L/A is kept. Freeing a whole group is flagged before the fit. After the fit, the singular values of the Jacobian give a condition number and the parameter sets the data cannot resolve. Their errors read "not determined"; the others come from a pseudo-inverse covariance. The δ-independent **area-specific** boundary resistance r_GB^A = δ/σ_GB and capacitance c_GB^A = ε₀ε_GB/δ are reported with errors; σ_GB and ε_GB follow from them once δ is fixed from independent information. δ, D_p, A and L are fixed by default.
 

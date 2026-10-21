@@ -1069,3 +1069,21 @@ input.invalid {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+/* ---------- Shared fit ---------- */
+
+.global-fit {
+  margin-bottom: 12px;
+}
+
+.global-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (max-width: 900px) {
+  .global-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
