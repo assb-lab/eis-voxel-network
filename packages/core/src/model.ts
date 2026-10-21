@@ -1,0 +1,73 @@
+/** Vacuum permittivity [F/m]. */
+export const EPS0 = 8.8541878128e-12;
+
+/** Cell (voxel) types. */
+export const BULK = 0;
+export const GB = 1;
+export const VOID = 2;
+export type CellType = typeof BULK | typeof GB | typeof VOID;
+
+/**
+ * A 2D voxel structure. `cells[y * nx + x]`, y = 0 is the top row (next to the
+ * top electrode), y = ny - 1 the bottom row.
+ */
+export interface Structure {
+  nx: number;
+  ny: number;
+  cells: ArrayLike<number>;
+}
+
+/** Physical model parameters, all in SI units. */
+export interface ModelParams {
+  /** Bulk (grain interior) conductivity [S/m]. */
+  sigmaBulk: number;
+  /** Bulk relative permittivity [-]. */
+  epsBulk: number;
+  /** Grain boundary conductivity [S/m]. */
+  sigmaGb: number;
+  /** Grain boundary relative permittivity [-]. */
+  epsGb: number;
+  /** Grain boundary thickness δ [m]. */
+  delta: number;
+  /** Void (pore) relative permittivity [-], ~1 for gas/vacuum. */
+  epsVoid: number;
+  /** Electrode area A [m²]. */
+  area: number;
+  /** Sample thickness L [m]. */
+  thickness: number;
+  /** Edge length of one square particle [m]. */
+  particleSize: number;
+  /** Grid cells per particle edge (k). The voxel edge is d = particleSize / k. */
+  cellsPerParticle: number;
+  /** Insert a δ-thick grain boundary between adjacent bulk cells of different k×k particles. */
+  autoGb: boolean;
+  /** Series resistance (leads, contacts) [Ω]. */
+  rs: number;
+  /** Electrode CPE Q [F·s^(n-1)]; 0 disables the electrode element. */
+  cpeQ: number;
+  /** Electrode CPE exponent n [-]. */
+  cpeN: number;
+}
+
+/** Voxel edge length d [m]. */
+export function voxelSize(p: Pick<ModelParams, "particleSize" | "cellsPerParticle">): number {
+  return p.particleSize / Math.max(1, Math.round(p.cellsPerParticle));
+}
+
+export function countCells(s: Structure): { bulk: number; gb: number; void: number } {
+  let bulk = 0;
+  let gb = 0;
+  let voids = 0;
+  for (let i = 0; i < s.nx * s.ny; i++) {
+    const c = s.cells[i];
+    if (c === GB) gb++;
+    else if (c === VOID) voids++;
+    else bulk++;
+  }
+  return { bulk, gb, void: voids };
+}
+
+/** Area fraction of void cells in the drawn grid. */
+export function voidFraction(s: Structure): number {
+  return countCells(s).void / (s.nx * s.ny);
+}
