@@ -772,3 +772,19 @@ input.invalid {
   font-weight: 700;
   border-radius: 50%;
 }
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border);
+  color: var(--danger);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.banner span {
+  flex: 1;
+}

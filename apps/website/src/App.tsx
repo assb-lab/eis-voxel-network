@@ -3,10 +3,13 @@ import logoUrl from "./assets/logo.svg";
 import { setLang, useLang, useT, type Lang } from "./i18n/index.ts";
 import { setThemePref, useThemePref, type ThemePref } from "./lib/theme.ts";
 import { Onboarding, shouldShowOnboarding } from "./onboarding/Onboarding.tsx";
+import { readStorage } from "./lib/storage.ts";
 import { downloadText } from "./plot/export.ts";
 import { demoProject } from "./state/demo.ts";
 import {
+  BACKUP_KEY,
   SUMMARY,
+  loadFailure,
   deserialize,
   newProject,
   serialize,
@@ -86,6 +89,7 @@ export function App() {
   const project = useProject();
   const tab = project.tabs.find((x) => x.id === project.active) ?? project.tabs[0];
   const [tour, setTour] = useState(shouldShowOnboarding);
+  const [loadError, setLoadError] = useState(loadFailure);
 
   return (
     <div className="app">
@@ -135,6 +139,27 @@ export function App() {
           </div>
         </div>
       </header>
+      {loadError && (
+        <div className="banner" role="alert">
+          <span>{t("project.loadFailed", { error: loadError })}</span>
+          <button
+            type="button"
+            className="btn small"
+            onClick={() =>
+              downloadText(
+                "eisvoxel-backup.json",
+                readStorage(BACKUP_KEY) ?? "",
+                "application/json",
+              )
+            }
+          >
+            {t("project.downloadBackup")}
+          </button>
+          <button type="button" className="btn small" onClick={() => setLoadError(null)}>
+            ×
+          </button>
+        </div>
+      )}
       <TabBar project={project} showSummary />
       <main>
         {project.active === SUMMARY ? (

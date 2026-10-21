@@ -144,8 +144,12 @@ export function DataFitPanel({
             value={tab.fit.fMin}
             width={72}
             disabled={busy}
+            accept={(v) => v >= 0}
+            // Moving one end past the other drags it along.
             onCommit={(v) =>
-              updateTab(tab.id, (c) => ({ fit: { ...c.fit, fMin: Math.max(0, v) } }))
+              updateTab(tab.id, (c) => ({
+                fit: { ...c.fit, fMin: v, fMax: Math.max(c.fit.fMax, v) },
+              }))
             }
           />
           Hz
@@ -156,7 +160,12 @@ export function DataFitPanel({
             value={Number.isFinite(tab.fit.fMax) ? tab.fit.fMax : fMaxData || 1e7}
             width={72}
             disabled={busy}
-            onCommit={(v) => updateTab(tab.id, (c) => ({ fit: { ...c.fit, fMax: v } }))}
+            accept={(v) => v > 0}
+            onCommit={(v) =>
+              updateTab(tab.id, (c) => ({
+                fit: { ...c.fit, fMax: v, fMin: Math.min(c.fit.fMin, v) },
+              }))
+            }
           />
           Hz
         </label>
@@ -197,7 +206,13 @@ export function DataFitPanel({
             disabled={busy}
             onChange={(e) =>
               updateTab(tab.id, (c) => ({
-                fit: { ...c.fit, maxIterations: Math.max(1, Number(e.target.value) || 1) },
+                fit: {
+                  ...c.fit,
+                  maxIterations: Math.min(
+                    500,
+                    Math.max(1, Math.round(Number(e.target.value) || 1)),
+                  ),
+                },
               }))
             }
             style={{ width: 60 }}

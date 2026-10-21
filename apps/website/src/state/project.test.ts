@@ -98,3 +98,24 @@ describe("project validation and fit provenance", () => {
     expect(getProject().tabs[0].result).toBe(t.result);
   });
 });
+
+describe("UI-accepted values round-trip", () => {
+  test("validators agree with the input constraints", async () => {
+    const { validFitSettings, validSpec } = await import("./project.ts");
+    const p = newProject();
+    const tab = p.tabs[0];
+    expect(validSpec("sigmaBulk", { ...tab.specs.sigmaBulk, value: -1 })).toBe(false);
+    expect(validSpec("epsBulk", { ...tab.specs.epsBulk, value: 0 })).toBe(false);
+    expect(validSpec("rs", { ...tab.specs.rs, value: 0 })).toBe(true);
+    expect(validFitSettings({ ...tab.fit, maxIterations: 2.5 })).toBe(false);
+    expect(validFitSettings({ ...tab.fit, fMin: 10, fMax: 10 })).toBe(true);
+    // A bound edit that drags the other bound along stays loadable.
+    tab.specs.epsBulk = {
+      ...tab.specs.epsBulk,
+      min: 1e6,
+      max: Math.max(tab.specs.epsBulk.max, 1e6),
+    };
+    tab.fit = { ...tab.fit, fMin: 1e3, fMax: Math.max(tab.fit.fMax, 1e3) };
+    expect(() => deserialize(serialize(p))).not.toThrow();
+  });
+});

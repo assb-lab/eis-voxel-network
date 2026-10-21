@@ -8,6 +8,7 @@ import {
   type FitResult,
   type Macroscopic,
   type ParamKey,
+  type ParamSpec,
   type ParamSpecs,
   type Structure,
   type Weighting,
@@ -132,6 +133,34 @@ export function serialize(p: Project, withImages = true): string {
   return JSON.stringify({ ...p, tabs });
 }
 
+/**
+ * Constraints shared by project import and the input fields, so anything the
+ * UI accepts can be saved and loaded again.
+ */
+export function validSpec(k: ParamKey, s: ParamSpec): boolean {
+  const allowZero = k === "rs" || k === "cpeQ" || k === "sigmaBulk" || k === "sigmaGb";
+  return (
+    [s.value, s.min, s.max].every(Number.isFinite) &&
+    s.value >= 0 &&
+    (allowZero || s.value > 0) &&
+    s.min >= 0 &&
+    s.max >= s.min &&
+    typeof s.fit === "boolean"
+  );
+}
+
+export function validFitSettings(f: FitSettingsUi): boolean {
+  return !(
+    !Number.isFinite(f.fMin) ||
+    f.fMin < 0 ||
+    !(f.fMax > 0) ||
+    f.fMin > f.fMax ||
+    !Number.isInteger(f.maxIterations) ||
+    f.maxIterations < 1 ||
+    !["modulus", "unit", "proportional"].includes(f.weighting)
+  );
+}
+
 export function deserialize(text: string): Project {
   const raw = JSON.parse(text) as {
     version?: number;
@@ -181,19 +210,8 @@ export function deserialize(text: string): Project {
     )
       throw new Error("Invalid tab identity or pressure");
     ids.add(tab.id);
-    for (const k of PARAM_KEYS) {
-      const s = specs[k];
-      const allowZero = k === "rs" || k === "cpeQ" || k === "sigmaBulk" || k === "sigmaGb";
-      if (
-        ![s.value, s.min, s.max].every(Number.isFinite) ||
-        s.value < 0 ||
-        (!allowZero && s.value === 0) ||
-        s.min < 0 ||
-        s.max < s.min ||
-        typeof s.fit !== "boolean"
-      )
-        throw new Error(`Invalid parameter ${k}`);
-    }
+    for (const k of PARAM_KEYS)
+      if (!validSpec(k, specs[k])) throw new Error(`Invalid parameter ${k}`);
     if (
       !Number.isInteger(tab.cellsPerParticle) ||
       tab.cellsPerParticle < 1 ||
@@ -204,16 +222,7 @@ export function deserialize(text: string): Project {
       tab.drtLambda <= 0
     )
       throw new Error("Invalid model options");
-    if (
-      !Number.isFinite(tab.fit.fMin) ||
-      tab.fit.fMin < 0 ||
-      !(tab.fit.fMax > 0) ||
-      tab.fit.fMin > tab.fit.fMax ||
-      !Number.isInteger(tab.fit.maxIterations) ||
-      tab.fit.maxIterations < 1 ||
-      !["modulus", "unit", "proportional"].includes(tab.fit.weighting)
-    )
-      throw new Error("Invalid fit settings");
+    if (!validFitSettings(tab.fit)) throw new Error("Invalid fit settings");
     if (tab.data !== null) {
       if (!tab.data || typeof tab.data !== "object") throw new Error("Invalid measured spectrum");
       const { freq, re, im, fileName } = tab.data;
@@ -267,6 +276,11 @@ export function deserialize(text: string): Project {
 // ---------- Store ----------
 
 const listeners = new Set<() => void>();
+export const BACKUP_KEY = "eis-voxel.project.backup";
+
+/** Set when the autosaved project could not be loaded; its text is kept under BACKUP_KEY. */
+export let loadFailure: string | null = null;
+
 let state: Project = load();
 
 function load(): Project {
@@ -274,8 +288,10 @@ function load(): Project {
   if (saved) {
     try {
       return deserialize(saved);
-    } catch {
-      /* fall through to a fresh project */
+    } catch (err) {
+      // Keep the unreadable project instead of letting autosave overwrite it.
+      loadFailure = (err as Error).message;
+      writeStorage(BACKUP_KEY, saved);
     }
   }
   return newProject();

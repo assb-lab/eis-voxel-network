@@ -3,18 +3,21 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { PARAM_META, applyPreset, fmtNum, parseNum, type ParamMeta } from "../state/params.ts";
-import { updateTab, type PressureTab } from "../state/project.ts";
+import { updateTab, validSpec, type PressureTab } from "../state/project.ts";
 
 /** Text input that accepts scientific notation and commits on blur / Enter. */
 export function NumInput({
   value,
   onCommit,
+  accept,
   width = 84,
   disabled,
   ariaLabel,
 }: {
   value: number;
   onCommit: (v: number) => void;
+  /** Reject values the project could not save and load again. */
+  accept?: (v: number) => boolean;
   width?: number;
   disabled?: boolean;
   ariaLabel?: string;
@@ -32,7 +35,7 @@ export function NumInput({
       return;
     }
     const v = parseNum(text);
-    if (v === null) {
+    if (v === null || (accept && !accept(v))) {
       setBad(true);
       return;
     }
@@ -82,6 +85,7 @@ function ParamRow({
       <td>
         <NumInput
           value={spec.value / f}
+          accept={(v) => validSpec(meta.key, { ...spec, value: v * f })}
           onCommit={(v) => onChange({ ...spec, value: v * f })}
           disabled={disabled}
           ariaLabel={t(meta.label)}
@@ -108,7 +112,9 @@ function ParamRow({
           width={64}
           disabled={disabled || !spec.fit}
           ariaLabel={t("param.min")}
-          onCommit={(v) => onChange({ ...spec, min: v * f })}
+          accept={(v) => v >= 0}
+          // Moving a bound past the other one drags that one along.
+          onCommit={(v) => onChange({ ...spec, min: v * f, max: Math.max(spec.max, v * f) })}
         />
       </td>
       <td>
@@ -117,7 +123,8 @@ function ParamRow({
           width={64}
           disabled={disabled || !spec.fit}
           ariaLabel={t("param.max")}
-          onCommit={(v) => onChange({ ...spec, max: v * f })}
+          accept={(v) => v >= 0}
+          onCommit={(v) => onChange({ ...spec, max: v * f, min: Math.min(spec.min, v * f) })}
         />
       </td>
     </tr>
