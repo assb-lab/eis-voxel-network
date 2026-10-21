@@ -6,7 +6,9 @@
   "scripts": {
     "ready": "vp check && vp run -r test && vp run -r build",
     "dev": "vp run website#dev",
-    "prepare": "vp config"
+    "prepare": "vp config",
+    "build": "vp run website#build",
+    "test": "vp run -r test"
   },
   "devDependencies": {
     "vite-plus": "catalog:"
