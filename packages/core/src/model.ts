@@ -14,7 +14,7 @@ export type CellType = typeof BULK | typeof GB | typeof VOID;
 export interface Structure {
   nx: number;
   ny: number;
-  cells: ArrayLike<number>;
+  cells: Uint8Array;
 }
 
 /** Physical model parameters, all in SI units. */

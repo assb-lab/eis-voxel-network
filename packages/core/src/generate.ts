@@ -53,7 +53,7 @@ export function generateGrains(o: GrainOptions): Structure {
 /** Turn a fraction of the non-void cells into voids, grown as clusters. */
 export function addVoids(s: Structure, fraction: number, cluster: number, seed: number): Structure {
   const { nx, ny } = s;
-  const cells = Uint8Array.from(s.cells as ArrayLike<number>);
+  const cells = Uint8Array.from(s.cells);
   const rand = rng(seed);
   const total = nx * ny;
   let target = Math.round(Math.min(0.95, Math.max(0, fraction)) * total);
