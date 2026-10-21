@@ -1,5 +1,6 @@
 export const en = {
   "app.title": "EIS Voxel Network",
+  "app.repoHint": "View source / report an issue on GitHub (opens in a new tab)",
   "app.subtitle": "2D voxel-network impedance simulation & pressure-dependent fitting",
   "theme.label": "Theme",
   "theme.auto": "Auto",

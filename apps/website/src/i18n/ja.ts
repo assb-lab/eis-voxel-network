@@ -2,6 +2,7 @@ import type { MessageKey } from "./en.ts";
 
 export const ja: Record<MessageKey, string> = {
   "app.title": "EIS Voxel Network",
+  "app.repoHint": "GitHubでソース・Issueを開く（新しいタブ）",
   "app.subtitle":
     "2D voxel ネットワークによるインピーダンスシミュレーションと圧力依存フィッティング",
   "theme.label": "テーマ",
