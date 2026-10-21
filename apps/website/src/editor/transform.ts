@@ -22,6 +22,18 @@ export const IDENTITY: ImageTransform = {
   offsetY: 0,
 };
 
+/** Keep an editable crop inside the image, including at its right/bottom edge. */
+export function boundedCrop(crop: ImageTransform["crop"]): ImageTransform["crop"] {
+  const x = Math.min(0.99, Math.max(0, crop.x));
+  const y = Math.min(0.99, Math.max(0, crop.y));
+  return {
+    x,
+    y,
+    w: Math.min(1 - x, Math.max(0.01, crop.w)),
+    h: Math.min(1 - y, Math.max(0.01, crop.h)),
+  };
+}
+
 export function validTransform(t: unknown): t is ImageTransform {
   if (!t || typeof t !== "object") return false;
   const v = t as ImageTransform;

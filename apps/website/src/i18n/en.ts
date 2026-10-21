@@ -181,16 +181,16 @@ export const en = {
   "onb.model.void": "Into a void",
   "onb.draw.title": "Draw the microstructure",
   "onb.draw.body":
-    "Paint bulk / GB / void with the pen, rectangle or fill tool on the snapping grid (shortcuts B, G, V and P, R, F; Ctrl/⌘+Z to undo). The generator creates square grains with GB lines and random pores.\nLoad an SEM image (jpg, png, svg or tiff) as a semi-transparent tracing aid, adjust its opacity with the slider, or let “Trace” classify the cells by brightness.",
+    "Paint bulk / GB / void with the pen, rectangle or fill tool on the snapping grid (shortcuts B, G, V and P, R, F; Ctrl/⌘+Z to undo). The generator creates square grains with GB lines and random pores.\nLoad an SEM image (jpg, png, svg or tiff) as a semi-transparent tracing aid: set its opacity, crop the part you need, scale X / Y, rotate and shift it with “Adjust…”, or let “Trace” classify the cells by brightness.",
   "onb.data.title": "Load data and set parameters",
   "onb.data.body":
     "Drop a CSV / TXT / BioLogic .mpt file with f, Z′ and Z″ (−Z″ is detected automatically). Choose a material preset, then set each parameter's value, whether it is fitted and its bounds. Geometry (A, L, particle size) and an optional blocking-electrode CPE are part of the model.",
   "onb.fit.title": "Fit and inspect",
   "onb.fit.body":
-    "Press Fit to run a Levenberg–Marquardt fit of the full network in the background. The Nyquist plot (1:1), Bode plot, DRT, capacitance and permittivity show measurement and model side by side; drag to zoom, double-click to reset.\nFigures follow the ACS guidelines (Arial, inward mirrored ticks) and export as SVG, 600 dpi PNG or CSV.",
-  "onb.tabs.title": "Pressure series and summary",
+    "Press Fit to run a Levenberg–Marquardt fit of the full network in the background. The Nyquist plot (1:1, switch between the full spectrum and the arcs), Bode plot, DRT, capacitance, permittivity and conductivity (with apparent σ_total / σ_bulk / σ_GB) show measurement and model side by side; drag to zoom, double-click to reset.\nFigures follow the ACS guidelines (Arial, inward mirrored ticks) and export as SVG, 600 dpi PNG or CSV. The figure size can be changed at the top.",
+  "onb.tabs.title": "Processes, pressures and summary",
   "onb.tabs.body":
-    "Add a tab for every stack pressure — a new tab starts from the previous one's model and parameters. The Σ Summary tab plots the fitted conductivities, resistances, permittivities and void fractions against pressure.\nProjects are saved automatically in this browser; use Save / Open to keep them as files. Try the demo project to see a complete LLZO pressure series.",
+    "The upper tab row holds processes — 1st loading, 1st unloading, 2nd loading, … — and the lower row the pressure tabs of the selected process. A new tab or process starts from the previous model and parameters. The Σ Summary combines all processes: fitted and apparent conductivities, resistances, permittivities and void fractions against pressure, coloured by process so hysteresis is visible.\nProjects are saved automatically in this browser; use Save / Open to keep them as files. Try the demo for a complete LLZO loading / unloading cycle.",
   "plot.conductivity": "Conductivity",
   "metric.sigmaBulk": "σ_bulk (apparent)",
   "metric.sigmaGb": "σ_GB (apparent)",
@@ -227,6 +227,7 @@ export const en = {
   "process.cycle": "Cycle",
   "process.name": "Process name",
   "process.delete": "Delete process",
+  "process.duplicate": "Duplicate process",
   "process.confirmDelete": "Delete process “{name}” and its {n} pressure tab(s)?",
   "summary.processes": "Processes",
   "summary.process": "Process",

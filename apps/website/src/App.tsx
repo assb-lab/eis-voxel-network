@@ -96,91 +96,93 @@ export function App() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <img src={logoUrl} alt="" />
-          <div>
-            <h1>{t("app.title")}</h1>
-            <p>{t("app.subtitle")}</p>
+      <div className="app-header">
+        <header className="topbar">
+          <div className="brand">
+            <img src={logoUrl} alt="" />
+            <div>
+              <h1>{t("app.title")}</h1>
+              <p>{t("app.subtitle")}</p>
+            </div>
           </div>
-        </div>
-        <div className="spacer" />
-        <ProjectMenu />
-        <button
-          type="button"
-          className="btn small help-btn"
-          onClick={() => setTour(true)}
-          title={t("onb.help")}
-          aria-label={t("onb.help")}
-        >
-          ?
-        </button>
-        <div className="toolbar">
-          <div
-            className="segmented"
-            role="group"
-            aria-label={t("figsize.label")}
-            title={t("figsize.label")}
-          >
-            {FIG_SIZES.map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={figSize === s}
-                onClick={() => setFigSize(s)}
-              >
-                {t(`figsize.${s}`)}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label={t("theme.label")}>
-            {THEMES.map((th) => (
-              <button
-                key={th}
-                type="button"
-                aria-pressed={theme === th}
-                onClick={() => setThemePref(th)}
-              >
-                {t(`theme.${th}`)}
-              </button>
-            ))}
-          </div>
-          <div className="segmented" role="group" aria-label={t("lang.label")}>
-            {LANGS.map((l) => (
-              <button
-                key={l.id}
-                type="button"
-                aria-pressed={lang === l.id}
-                onClick={() => setLang(l.id)}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </header>
-      {loadError && (
-        <div className="banner" role="alert">
-          <span>{t("project.loadFailed", { error: loadError })}</span>
+          <div className="spacer" />
+          <ProjectMenu />
           <button
             type="button"
-            className="btn small"
-            onClick={() =>
-              downloadText(
-                "eisvoxel-backup.json",
-                readStorage(BACKUP_KEY) ?? "",
-                "application/json",
-              )
-            }
+            className="btn small help-btn"
+            onClick={() => setTour(true)}
+            title={t("onb.help")}
+            aria-label={t("onb.help")}
           >
-            {t("project.downloadBackup")}
+            ?
           </button>
-          <button type="button" className="btn small" onClick={() => setLoadError(null)}>
-            ×
-          </button>
-        </div>
-      )}
-      <TabBar project={project} />
+          <div className="toolbar">
+            <div
+              className="segmented"
+              role="group"
+              aria-label={t("figsize.label")}
+              title={t("figsize.label")}
+            >
+              {FIG_SIZES.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={figSize === s}
+                  onClick={() => setFigSize(s)}
+                >
+                  {t(`figsize.${s}`)}
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label={t("theme.label")}>
+              {THEMES.map((th) => (
+                <button
+                  key={th}
+                  type="button"
+                  aria-pressed={theme === th}
+                  onClick={() => setThemePref(th)}
+                >
+                  {t(`theme.${th}`)}
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="group" aria-label={t("lang.label")}>
+              {LANGS.map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  aria-pressed={lang === l.id}
+                  onClick={() => setLang(l.id)}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </header>
+        {loadError && (
+          <div className="banner" role="alert">
+            <span>{t("project.loadFailed", { error: loadError })}</span>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() =>
+                downloadText(
+                  "eisvoxel-backup.json",
+                  readStorage(BACKUP_KEY) ?? "",
+                  "application/json",
+                )
+              }
+            >
+              {t("project.downloadBackup")}
+            </button>
+            <button type="button" className="btn small" onClick={() => setLoadError(null)}>
+              ×
+            </button>
+          </div>
+        )}
+        <TabBar project={project} />
+      </div>
       <main>
         {project.active === SUMMARY ? (
           <SummaryView project={project} />
