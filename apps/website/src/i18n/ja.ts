@@ -21,12 +21,25 @@ export const ja: Record<MessageKey, string> = {
   "plot.permittivityHint":
     "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A)。全セルから換算した見かけの比誘電率で、電極分極も含みます。DRT の切替では変わりません。",
   "drt.source": "DRT の対象",
+  "contact.title": "電極の接触と界面空隙",
+  "contact.enable": "独立した界面接触マスクを使用",
+  "contact.hint":
+    "列番号を押して接触（青）／空隙を切替。δ_gap は試料厚さから独立し、有効化時の初期値は L/5000 です。値は固定入力でフィットしません。0 nm は完全接触と同じ電気的極限です。内部の Void と一括 CPE は別に保持します。",
+  "contact.top": "上面 (WE)",
+  "contact.bottom": "下面 (CE)",
+  "contact.rate": "接触率 {n}%",
+  "contact.column": "列 {n}",
+  "contact.gap": "δ_gap",
+  "contact.touch": "接触",
+  "contact.void": "非接触（界面空隙）",
+  "contact.all": "全列を接触",
+  "contact.none": "全列を空隙",
   "drt.cell": "全セル",
   "drt.sample": "試料",
   "drt.cellHint":
     "全セルの DRT。直列抵抗と電極 CPE を含みます。CPE (n < 1) は長時定数側の分布にも現れます。",
   "drt.sampleHint":
-    "試料の DRT。モデルは Rs と電極 CPE を除外して計算。測定データは現在のモデル値の Rs と CPE を差し引いた補正で、独立した測定による分離ではありません。",
+    "試料ネットワークの DRT。接触マスクによる再分配は残し、Rs と一括の電極 CPE を除外します。測定データは現在の Rs と CPE による補正で、独立した電極分離ではありません。",
   "drt.measuredCorrected": "測定（モデル補正）",
   "drt.modelSample": "モデル（試料）",
   "fit.bulkOutsideBand":

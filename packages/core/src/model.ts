@@ -27,8 +27,46 @@ export interface Edges {
   v: Uint8Array;
 }
 
+/** Electrode contact is independent of the internal void voxels. */
+export interface ContactSurface {
+  /** 1 = contact, 0 = capacitive gap; one equal-area column per entry. */
+  mask: number[];
+  gap: number;
+  eps: number;
+}
+export interface ElectrodeContacts {
+  top: ContactSurface;
+  bottom: ContactSurface;
+}
+
+export function resizeContacts(e: ElectrodeContacts, nx: number): ElectrodeContacts {
+  const side = (s: ContactSurface): ContactSurface => ({
+    ...s,
+    mask: Array.from({ length: nx }, (_, x) => s.mask[x] ?? 1),
+  });
+  return { top: side(e.top), bottom: side(e.bottom) };
+}
+
+export function validContacts(e: unknown, nx: number): e is ElectrodeContacts {
+  if (!e || typeof e !== "object") return false;
+  return ["top", "bottom"].every((key) => {
+    const side = (e as Record<string, ContactSurface>)[key];
+    return (
+      side &&
+      Array.isArray(side.mask) &&
+      side.mask.length === nx &&
+      side.mask.every((v) => v === 0 || v === 1) &&
+      Number.isFinite(side.gap) &&
+      side.gap >= 0 &&
+      Number.isFinite(side.eps) &&
+      side.eps > 0
+    );
+  });
+}
+
 /** Physical model parameters, all in SI units. */
 export interface ModelParams {
+  electrodes?: ElectrodeContacts;
   /** Bulk (grain interior) conductivity [S/m]. */
   sigmaBulk: number;
   /** Bulk relative permittivity [-]. */

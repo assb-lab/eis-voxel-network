@@ -85,6 +85,12 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 - 全セルは電極 CPE を含みます。n < 1 の CPE は長時定数側にも分布を生むため、大きな DRT ピークだけを試料の緩和抵抗と解釈できません。
 - 試料モードでは、モデルは `R_s` と CPE を含めずに計算します。測定データは**現在のモデル値**の `R_s + Z_CPE` を測定周波数ごとに差し引いた「測定（モデル補正）」です。独立測定で電極を分離した結果ではなく、補正値の不確かさも DRT に伝播していません。ナイキスト・誘電率など他の図は全セルのままです。
 
+### 電極の接触マスクと独立した界面空隙
+
+「独立した界面接触マスクを使用」を有効にすると、上下の電極ごとに列単位の接触・非接触、δ_gap、ε_gapを設定できます。非接触部は面積A/nxの平板容量で、試料厚さLと独立です。接触率は内部のVoid率と分けて表示し、モデル図・SVG/PNGには非接触部を赤枠で示します。新しい列は接触としてリサイズし、保存・複製・次の圧力タブにも引き継ぎます。マスク変更で古いフィット結果を無効化します。
+
+既定は無効で、旧データの結果は保持します。有効化時だけδ_gapの初期値をL/5000とし、その後Lを変えても自動変更しません。δ_gapとε_gapは外部情報で与える固定値です。接触マスクの再分配はDRTの「試料」モードにも含み、一括Rs・CPEだけを除きます。[解析解と原著図6・7の傾向検証](docs/contact-validation.md) を記録しています。
+
 ### 出力の意味と近似の規約
 
 - 見かけの `σ_GB = L/[A(R_total − R_bulk)]` は試料全体の抵抗差からの換算値で、粒界層そのものの材料定数ではありません。
@@ -215,6 +221,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 **What a fit can determine.** With face boundaries the spectrum is exactly unchanged when (δ, σ_GB, ε_GB) or (D_p, δ) are scaled together, when grain size is traded for boundary properties via (D_p, σ_GB, ε_GB), and when only L/A is kept. Freeing a whole group is flagged before the fit. After the fit, the singular values of the Jacobian give a condition number and the parameter sets the data cannot resolve. Their errors read "not determined"; the others come from a pseudo-inverse covariance. The δ-independent **area-specific** boundary resistance r_GB^A = δ/σ_GB and capacitance c_GB^A = ε₀ε_GB/δ are reported with errors; σ_GB and ε_GB follow from them once δ is fixed from independent information. δ, D_p, A and L are fixed by default.
 
 **Projects** are autosaved in the browser and can be saved and opened as JSON (format v2 above; v1 files migrate automatically).
+
+**Independent electrode contacts.** Enable interface contact masks to choose contact/gap per column separately at WE and CE, with fixed δ_gap and ε_gap. A gap has area A/nx and is added after the sample elements are converted to physical units, so it is not scaled with L. Enabling initializes δ_gap to L/5000 once; later L edits do not change it. New columns default to contact on resize. Masks persist through save/load and copies, invalidate old fits, and appear as red-outlined gaps in model figures. Sample DRT retains this contact redistribution and removes only lumped Rs/CPE. See [analytic and qualitative validation](docs/contact-validation.md); the 2D trends are distinguished from quantitative reproduction of the paper's 3D model.
 
 **DRT source and interpretation.** Pressure tabs and the summary switch between **Whole cell** (default) and **Sample**, remembered locally. Export filenames carry `cell` or `sample`. A fractional electrode CPE also produces a long-time DRT distribution. The sample model excludes Rs and CPE; measured sample DRT subtracts these terms at the current model values and is labelled **Measured (model corrected)**. This is not an independent electrode separation and does not propagate correction uncertainty. Other spectra remain whole-cell values.
 

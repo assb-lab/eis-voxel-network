@@ -291,6 +291,17 @@ export function SummaryView({ project }: { project: Project }) {
     },
     { head: "P (MPa)", get: (r) => String(r.tab.pressure), csv: (r) => String(r.tab.pressure) },
     { head: t("tab.label"), get: (r) => tabTitle(r.tab), csv: (r) => tabTitle(r.tab) },
+    ...(["top", "bottom"] as const).map((side) => {
+      const value = (r: Row) => {
+        const m = r.tab.electrodes?.[side].mask;
+        return m ? (100 * m.filter(Boolean).length) / m.length : 100;
+      };
+      return {
+        head: `${t(`contact.${side}`)} (%)`,
+        get: (r: Row) => fmtNum(value(r), 4),
+        csv: (r: Row) => String(value(r)),
+      };
+    }),
     ...(["sigmaBulk", "sigmaGb", "epsBulk", "epsGb", "rs", "cpeQ", "cpeN"] as ParamKey[]).map(
       (k) => {
         const meta = META_BY_KEY[k];

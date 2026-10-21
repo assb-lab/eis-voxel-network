@@ -18,12 +18,25 @@ export const en = {
   "plot.permittivityHint":
     "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A) is the apparent relative permittivity of the whole cell, including electrode polarization. The DRT switch does not change it.",
   "drt.source": "DRT source",
+  "contact.title": "Electrode contact and interface gaps",
+  "contact.enable": "Use independent interface contact masks",
+  "contact.hint":
+    "Click columns to switch contact (blue) / gap. δ_gap is independent of sample thickness; its initial value when enabled is L/5000. Gap values are fixed inputs, not fitted. 0 nm has the electrical limit of full contact. Internal voids and the lumped CPE are retained separately.",
+  "contact.top": "Top (WE)",
+  "contact.bottom": "Bottom (CE)",
+  "contact.rate": "Contact {n}%",
+  "contact.column": "column {n}",
+  "contact.gap": "δ_gap",
+  "contact.touch": "Contact",
+  "contact.void": "No contact (interface gap)",
+  "contact.all": "All columns contact",
+  "contact.none": "All columns gap",
   "drt.cell": "Whole cell",
   "drt.sample": "Sample",
   "drt.cellHint":
     "DRT of the whole cell, including series resistance and electrode CPE. A CPE with n < 1 also appears as a distribution at long relaxation times.",
   "drt.sampleHint":
-    "Sample DRT: the model excludes Rs and the electrode CPE. Measured data are corrected by subtracting Rs and the CPE at the current model values; this is not an independently measured separation.",
+    "Sample-network DRT retains contact-mask redistribution, but excludes Rs and the lumped electrode CPE. Measured data subtract Rs and CPE at the current values; this is not an independently measured electrode separation.",
   "drt.measuredCorrected": "Measured (model corrected)",
   "drt.modelSample": "Model (sample)",
   "fit.bulkOutsideBand":

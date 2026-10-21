@@ -294,6 +294,28 @@ textarea:focus-visible {
   flex-wrap: wrap;
 }
 
+.contact-mask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin: 6px 0;
+}
+.contact-mask button {
+  min-width: 24px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--text);
+}
+.contact-mask button[aria-pressed="true"] {
+  background: var(--cell-bulk);
+  color: #fff;
+}
+.contact-mask button[aria-pressed="false"] {
+  border-color: #b91c1c;
+}
+
 /* ---------- Figures ---------- */
 
 /* Figure size (data-figsize on <html>): minimum column width and maximum plot width. */

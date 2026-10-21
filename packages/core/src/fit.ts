@@ -5,7 +5,7 @@ import {
   type Identifiability,
 } from "./identifiability.ts";
 import { solveLinear, zeros } from "./linalg.ts";
-import type { ModelParams, Structure } from "./model.ts";
+import type { ElectrodeContacts, ModelParams, Structure } from "./model.ts";
 import { buildNetwork, totalImpedance } from "./solver.ts";
 
 /** Numeric model parameters that can be fitted. */
@@ -37,6 +37,7 @@ export interface ParamSpec {
 export type ParamSpecs = Record<ParamKey, ParamSpec>;
 
 export interface ModelOptions {
+  electrodes?: ElectrodeContacts;
   cellsPerParticle: number;
   autoGb: boolean;
   /** Include the electrode CPE (otherwise Q is forced to 0). */
@@ -97,6 +98,7 @@ export function toModelParams(values: Record<ParamKey, number>, opts: ModelOptio
     cpeQ: opts.useCpe ? values.cpeQ : 0,
     cellsPerParticle: opts.cellsPerParticle,
     autoGb: opts.autoGb,
+    ...(opts.electrodes ? { electrodes: opts.electrodes } : {}),
   };
 }
 

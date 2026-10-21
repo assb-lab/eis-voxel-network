@@ -1,4 +1,4 @@
-import { BULK, GB, VOID, type Structure } from "@eis/core";
+import { BULK, GB, VOID, type Structure, type ElectrodeContacts } from "@eis/core";
 import { drawTransformed, type ImageTransform } from "./transform.ts";
 
 export interface Geometry {
@@ -91,6 +91,7 @@ export function heat(t: number): string {
 }
 
 export interface DrawOptions {
+  electrodes?: ElectrodeContacts;
   palette: Palette;
   /** Implicit particle boundaries between k×k blocks. */
   autoGb: boolean;
@@ -136,6 +137,21 @@ export function drawModel(
   ctx.fillStyle = p.electrode;
   ctx.fillRect(gx, gy - g.electrode, W, g.electrode);
   ctx.fillRect(gx, gy + H, W, g.electrode);
+  if (o.electrodes) {
+    ctx.fillStyle = p.void;
+    ctx.strokeStyle = "#b91c1c";
+    ctx.lineWidth = 1;
+    for (const [side, yy] of [
+      [o.electrodes.top, gy - 3],
+      [o.electrodes.bottom, gy + H],
+    ] as const)
+      side.mask.forEach((v, x) => {
+        if (!v) {
+          ctx.fillRect(gx + x * cs, yy, cs, 3);
+          ctx.strokeRect(gx + x * cs, yy, cs, 3);
+        }
+      });
+  }
   ctx.fillStyle = "#fff";
   ctx.font = "600 8px Arial, Helvetica, sans-serif";
   ctx.textAlign = "center";
