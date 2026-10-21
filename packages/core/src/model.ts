@@ -122,11 +122,46 @@ export function voidFraction(s: Structure): number {
   return countCells(s).void / (s.nx * s.ny);
 }
 
-/** Regular particle end correction is separate from physical electrode contacts. */
+/** Column x touches the electrode: in contact, or a zero-depth gap (its electrical limit). */
+export function inContact(side: ContactSurface, x: number): boolean {
+  return side.mask[x] !== 0 || !(side.gap > 0);
+}
+
+/** Fraction of columns in electrical contact. */
+export function contactFraction(side: ContactSurface): number {
+  if (!side.mask.length) return 1;
+  let n = 0;
+  for (let x = 0; x < side.mask.length; x++) if (inContact(side, x)) n++;
+  return n / side.mask.length;
+}
+
+/** Whether any column of either electrode has a capacitive gap. */
+export function hasGaps(e: ElectrodeContacts | undefined): boolean {
+  return !!e && [e.top, e.bottom].some((side) => contactFraction(side) < 1);
+}
+
+export type EndCorrectionBlocker = "autoGb" | "rows" | "legacy" | "contacts";
+
+/**
+ * Why the regular-grain end correction cannot apply, or null when it can. It
+ * needs complete k×k grains in the stacking direction and full electrode contact
+ * (a representative-volume approximation, not a physical interface).
+ */
+export function endCorrectionBlocker(
+  s: Structure,
+  o: { cellsPerParticle: number; autoGb: boolean; electrodes?: ElectrodeContacts },
+): EndCorrectionBlocker | null {
+  const k = Math.max(1, Math.round(o.cellsPerParticle));
+  if (!o.autoGb) return "autoGb";
+  if (s.ny % k !== 0) return "rows";
+  if (s.cells.includes(GB)) return "legacy";
+  if (hasGaps(o.electrodes)) return "contacts";
+  return null;
+}
+
 export function canCorrectEnds(
   s: Structure,
   o: { cellsPerParticle: number; autoGb: boolean; electrodes?: ElectrodeContacts },
 ): boolean {
-  const k = Math.max(1, Math.round(o.cellsPerParticle));
-  return o.autoGb && !o.electrodes && !s.cells.includes(GB) && s.ny % k === 0;
+  return endCorrectionBlocker(s, o) === null;
 }

@@ -1,4 +1,4 @@
-import { BULK, GB, VOID, type Structure, type ElectrodeContacts } from "@eis/core";
+import { BULK, GB, VOID, inContact, type ElectrodeContacts, type Structure } from "@eis/core";
 import { drawTransformed, type ImageTransform } from "./transform.ts";
 
 export interface Geometry {
@@ -146,8 +146,8 @@ export function drawModel(
       [o.electrodes.top, gy - 3],
       [o.electrodes.bottom, gy + H],
     ] as const)
-      side.mask.forEach((v, x) => {
-        if (!v) {
+      side.mask.forEach((_, x) => {
+        if (!inContact(side, x)) {
           ctx.fillRect(gx + x * cs, yy, cs, 3);
           ctx.strokeRect(gx + x * cs, yy, cs, 3);
         }

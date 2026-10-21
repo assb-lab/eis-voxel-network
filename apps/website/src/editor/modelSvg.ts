@@ -1,4 +1,4 @@
-import { BULK, GB, VOID, type Structure, type ElectrodeContacts } from "@eis/core";
+import { BULK, GB, VOID, inContact, type ElectrodeContacts, type Structure } from "@eis/core";
 import type { Palette } from "./draw.ts";
 
 /**
@@ -54,8 +54,8 @@ export function modelSvg(
       [o.electrodes.top, gy - 2],
       [o.electrodes.bottom, gy + gh],
     ] as const)
-      side.mask.forEach((v, x) => {
-        if (!v)
+      side.mask.forEach((_, x) => {
+        if (!inContact(side, x))
           out.push(
             `<rect x="${f(gx + x * cs)}" y="${f(yy)}" width="${f(cs)}" height="2" fill="#ffffff" stroke="#b91c1c" stroke-width="0.5"/>`,
           );

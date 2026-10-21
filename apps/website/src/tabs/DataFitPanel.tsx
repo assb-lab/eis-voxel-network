@@ -1,6 +1,7 @@
 import {
   freeParams,
   parseImpedance,
+  resizeContacts,
   structuralDegeneracies,
   specValues,
   type FitProgress,
@@ -294,6 +295,11 @@ export function DataFitPanel({
                 cellsPerParticle: prev.cellsPerParticle,
                 autoGb: prev.autoGb,
                 useCpe: prev.useCpe,
+                // The fitted values belong to the same circuit, so copy its options too.
+                endCorrection: prev.endCorrection,
+                electrodes:
+                  prev.electrodes &&
+                  resizeContacts(structuredClone(prev.electrodes), tab.structure.nx),
               })
             }
           >
