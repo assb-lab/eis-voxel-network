@@ -273,7 +273,7 @@ export const en = {
     "This structure has legacy GB voxels, whose along/across geometry depends on the drawing. Convert them to face boundaries for quantitative work.",
   "global.title": "Shared fit across pressures",
   "global.hint":
-    "Fit the selected tabs at once. Shared parameters take one value for all of them (e.g. the material constants), individual ones one value per tab (e.g. the electrode), fixed ones keep each tab's own value (e.g. L). Each tab keeps its own structure, frequency range and weighting. If the shared fit is nearly as good as the separate ones, the structure alone explains the pressure dependence.",
+    "Fit the selected tabs at once. Shared parameters take one value for all of them (e.g. the material constants), individual ones one value per tab (e.g. the electrode), fixed ones keep each tab's own value (e.g. L). Each tab keeps its own structure, frequency range and weighting. Compare whether common material constants can describe the tabs. Per-tab electrode parameters can also absorb changes, so a good fit does not establish structure as the sole cause.",
   "global.tabs": "Tabs (with data)",
   "global.params": "Parameters",
   "global.shared": "shared",
@@ -288,6 +288,8 @@ export const en = {
   "global.ssrOwn": "SSR (own fit)",
   "global.ssrHint":
     "SSR: weighted residual sum of squares of each tab. The own-fit value is recovered from the tab's last separate fit (approximate). A much larger SSR in the shared fit means a shared value cannot describe that tab.",
+  "global.stale":
+    "Fit settings or input data changed. Run the shared fit again before applying a result.",
   "global.apply": "Apply to the tabs",
   "global.undo": "Undo apply",
   "fit.undetermined": "not determined",

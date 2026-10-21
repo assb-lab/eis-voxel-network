@@ -54,8 +54,10 @@ export interface GlobalFitResult {
   /** Labels "key" (shared) or "key@tab" (individual) along null directions. */
   degenerate: string[][];
   condition: number;
-  /** Area-specific GB values from the shared parameters, when σ_GB and ε_GB are shared. */
+  /** Common area-specific GB values, only when σ_GB, ε_GB and δ are common. */
   gbAreal?: { rGbA: number; cGbA: number; rErr: number; cErr: number };
+  /** Per-tab area quantities, including each tab's δ and its covariance. */
+  gbArealByTab?: NonNullable<GlobalFitResult["gbAreal"]>[];
 }
 
 export interface GlobalFitProgress {
@@ -151,7 +153,9 @@ function tabX(L: Layout, t: number, x: number[]): number[] {
  */
 class ResidualCache {
   private cache: Map<string, Residual>[];
-  constructor(private L: Layout) {
+  private L: Layout;
+  constructor(L: Layout) {
+    this.L = L;
     this.cache = L.setups.map(() => new Map());
   }
 
@@ -159,6 +163,15 @@ class ResidualCache {
   missing(points: number[][]): number[][][] {
     const out = this.L.setups.map(() => [] as number[][]);
     const seen = this.L.setups.map(() => new Set<string>());
+    // Evict only between batches, retaining every key this batch will assemble.
+    // Clearing while storing a large/long-running batch loses valid residuals
+    // and turns unchanged tab points into failed model evaluations.
+    const needed = this.L.setups.map(
+      (_, t) => new Set(points.map((x) => tabX(this.L, t, x).join())),
+    );
+    this.cache.forEach((cache, t) => {
+      for (const key of cache.keys()) if (!needed[t].has(key)) cache.delete(key);
+    });
     for (const x of points)
       this.L.setups.forEach((_, t) => {
         const xt = tabX(this.L, t, x);
@@ -172,7 +185,6 @@ class ResidualCache {
   }
 
   store(t: number, xt: number[], r: Residual): void {
-    if (this.cache[t].size > 400) this.cache[t].clear();
     this.cache[t].set(xt.join(), r);
   }
 
@@ -213,6 +225,7 @@ function finish(L: Layout, out: LmOutcome): GlobalFitResult {
   let condition = 1;
   let dof = Math.max(1, residuals - L.vars.length);
   let gbAreal: GlobalFitResult["gbAreal"];
+  let gbArealByTab: GlobalFitResult["gbArealByTab"];
   if (L.vars.length) {
     // Labels stand in for parameter keys: they only name the variables in the diagnostics.
     const lc = linearizedCovariance(out.jtj, L.labels as unknown as ParamKey[]);
@@ -231,36 +244,41 @@ function finish(L: Layout, out: LmOutcome): GlobalFitResult {
       });
     });
     const shared = (k: ParamKey) => L.vars.findIndex((v) => v.key === k && v.tab < 0);
-    const [is, ie, id] = [shared("sigmaGb"), shared("epsGb"), shared("delta")];
+    const [is, ie] = [shared("sigmaGb"), shared("epsGb")];
     if (is >= 0 && ie >= 0) {
-      // log10 r = log10 δ − log10 σ_GB; log10 c = log10 ε_GB − log10 δ (+ const).
       const g = (w: [number, number][]) => L.vars.map((_, i) => w.find(([j]) => j === i)?.[1] ?? 0);
       const rel = (w: [number, number][]) =>
         Math.LN10 * Math.sqrt(combinationVariance(lc, g(w)) * s2);
-      const a = areaSpecificGb(values[0]);
-      gbAreal = {
-        ...a,
-        rErr:
-          a.rGbA *
-          rel(
-            id >= 0
-              ? [
-                  [id, 1],
-                  [is, -1],
-                ]
-              : [[is, -1]],
-          ),
-        cErr:
-          a.cGbA *
-          rel(
-            id >= 0
-              ? [
-                  [ie, 1],
-                  [id, -1],
-                ]
-              : [[ie, 1]],
-          ),
-      };
+      gbArealByTab = values.map((v, t) => {
+        const id = L.vars.findIndex((x) => x.key === "delta" && (x.tab < 0 || x.tab === t));
+        const a = areaSpecificGb(v);
+        return {
+          ...a,
+          rErr:
+            a.rGbA *
+            rel(
+              id >= 0
+                ? [
+                    [id, 1],
+                    [is, -1],
+                  ]
+                : [[is, -1]],
+            ),
+          cErr:
+            a.cGbA *
+            rel(
+              id >= 0
+                ? [
+                    [ie, 1],
+                    [id, -1],
+                  ]
+                : [[ie, 1]],
+            ),
+        };
+      });
+      const individualDelta = L.vars.some((v) => v.key === "delta" && v.tab >= 0);
+      if (!individualDelta && values.every((v) => v.delta === values[0].delta))
+        gbAreal = gbArealByTab[0];
     }
   }
   return {
@@ -274,6 +292,7 @@ function finish(L: Layout, out: LmOutcome): GlobalFitResult {
     degenerate,
     condition,
     gbAreal,
+    gbArealByTab,
   };
 }
 

@@ -2,7 +2,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vite-plus/test";
 import { newProject, newTab } from "../state/project.ts";
-import { GlobalFitPanel, defaultModes, globalTab, individualSsr } from "./GlobalFitPanel.tsx";
+import {
+  GlobalFitPanel,
+  defaultModes,
+  globalTab,
+  individualSsr,
+  globalResultIsCurrent,
+} from "./GlobalFitPanel.tsx";
 vi.mock("../i18n/index.ts", () => ({
   useT: () => (key: string, vars?: Record<string, unknown>) =>
     vars ? `${key}${JSON.stringify(vars)}` : key,
@@ -10,6 +16,24 @@ vi.mock("../i18n/index.ts", () => ({
 vi.mock("../worker/client.ts", () => ({ globalFitAsync: vi.fn() }));
 
 const data = { freq: [1, 10, 100], re: [1, 1, 1], im: [-1, -1, -1], fileName: "x.csv" };
+
+test("global results belong to the input snapshot, not just reused tab IDs", () => {
+  const p = newProject();
+  const source = [...p.tabs];
+  expect(globalResultIsCurrent(p, source)).toBe(true);
+  for (const patch of [
+    { structure: { ...p.tabs[0].structure, cells: p.tabs[0].structure.cells.slice() } },
+    { specs: structuredClone(p.tabs[0].specs) },
+    { data },
+    { fit: { ...p.tabs[0].fit, fMin: 10 } },
+    { cellsPerParticle: 2 },
+  ])
+    expect(globalResultIsCurrent({ ...p, tabs: [{ ...p.tabs[0], ...patch }] }, source)).toBe(false);
+  expect(globalResultIsCurrent({ ...p, tabs: [] }, source)).toBe(false);
+  expect(globalResultIsCurrent({ ...p, tabs: [{ ...p.tabs[0], label: "renamed" }] }, source)).toBe(
+    true,
+  );
+});
 
 test("material constants are shared, electrode terms per tab, the rest fixed", () => {
   const m = defaultModes(true);

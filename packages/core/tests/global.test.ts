@@ -14,6 +14,10 @@ import {
   type ParamKey,
   type ParamMode,
   type ParamSpecs,
+  prepareFit,
+  levenbergMarquardt,
+  runLmAsync,
+  type ModelParams,
 } from "../src/index.ts";
 
 const material = { sigmaBulk: 0.046, epsBulk: 150, sigmaGb: 4.6e-5, epsGb: 150 };
@@ -79,6 +83,65 @@ const modes: Partial<Record<ParamKey, ParamMode>> = {
 };
 
 describe("global fit across pressures", () => {
+  test("long fits keep every residual needed by the current evaluation batch", async () => {
+    const [t] = tabs();
+    const keys = PARAM_KEYS.filter((k) => k !== "rs" && k !== "cpeN");
+    keys.forEach((k, i) => {
+      t.specs[k] = { value: 10 ** (i % 2 ? -4 : -3), min: 1e-5, max: 1e5, fit: true };
+    });
+    t.data = { freq: keys.map((_, i) => i + 1), re: keys.map(() => 0), im: keys.map(() => 0) };
+    t.settings = { ...t.settings, weighting: "unit" };
+    let evaluated = 0;
+    const spectrum = (p: ModelParams) => {
+      const x = keys.map((k) => Math.log10(p[k]));
+      const re = x.map((v, i) => (i % 2 ? 1 - x[i - 1] : 1000 * (x[i + 1] - v * v)));
+      return { re, im: re.map(() => 0) };
+    };
+    const r = await fitGlobalAsync(
+      [t],
+      Object.fromEntries(keys.map((k) => [k, "shared"])),
+      150,
+      async (_, params) =>
+        params.map((p) => {
+          evaluated++;
+          // Independent Rosenbrock valleys in log space require many Jacobians.
+          return spectrum(p);
+        }),
+    );
+    expect(evaluated).toBeGreaterThan(400);
+    const setup = prepareFit(t.specs, t.opts, t.data, t.settings);
+    const reference = await runLmAsync(
+      levenbergMarquardt({
+        x0: setup.x0,
+        lo: setup.lo,
+        hi: setup.hi,
+        step: setup.step,
+        maxIterations: 150,
+      }),
+      async (points) => points.map((x) => setup.residualsOf(spectrum(setup.paramsOf(x)))),
+    );
+    expect(r.totalSsr).toBe(reference.cost);
+    expect(r.values[0]).toEqual(setup.valuesOf(reference.x));
+  });
+  test("different fixed delta values give per-tab, not shared, area quantities", () => {
+    const ts = tabs();
+    ts[1].specs.delta.value *= 2;
+    const r = fitGlobal(ts, { sigmaGb: "shared", epsGb: "shared" }, 0);
+    expect(r.gbAreal).toBeUndefined();
+    expect(r.gbArealByTab).toHaveLength(ts.length);
+    expect(r.gbArealByTab![1].rGbA / r.gbArealByTab![0].rGbA).toBeCloseTo(2, 8);
+    expect(r.gbArealByTab![1].cGbA / r.gbArealByTab![0].cGbA).toBeCloseTo(0.5, 8);
+  });
+
+  test("per-tab delta uncertainties cancel in identifiable area quantities", () => {
+    const r = fitGlobal(tabs(), { sigmaGb: "shared", epsGb: "shared", delta: "individual" }, 0);
+    expect(r.gbAreal).toBeUndefined();
+    expect(r.stdErr.every((e) => Number.isNaN(e.delta))).toBe(true);
+    for (const a of r.gbArealByTab!) {
+      expect(Number.isFinite(a.rErr)).toBe(true);
+      expect(Number.isFinite(a.cErr)).toBe(true);
+    }
+  });
   test("recovers shared material constants and per-tab electrode values", () => {
     const start = { sigmaBulk: 0.1, epsBulk: 60, sigmaGb: 1e-4, epsGb: 400, rs: 1, cpeQ: 5e-6 };
     const r = fitGlobal(tabs(start), modes, 80);

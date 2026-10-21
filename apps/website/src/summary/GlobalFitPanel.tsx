@@ -7,12 +7,14 @@ import {
   type ParamMode,
   type ParamSpecs,
 } from "@eis/core";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { GB_AREAL, META_BY_KEY, PARAM_META, fmtNum } from "../state/params.ts";
 import {
   effectiveEndCorrection,
+  getProject,
+  sameFitInputs,
   tabTitle,
   updateTab,
   type PressureTab,
@@ -63,6 +65,17 @@ interface Done {
   tabIds: string[];
   /** Parameters before "apply", to undo it. */
   before: Record<string, ParamSpecs> | null;
+  source: PressureTab[];
+  modes: Record<ParamKey, Mode>;
+  maxIterations: number;
+}
+
+/** A result cannot be applied to edited/replaced spectra or model inputs. */
+export function globalResultIsCurrent(project: Project, source: PressureTab[]): boolean {
+  return source.every((old) => {
+    const current = project.tabs.find((tab) => tab.id === old.id);
+    return !!current && sameFitInputs(old, current);
+  });
 }
 
 export function GlobalFitPanel({ project }: { project: Project }) {
@@ -80,6 +93,8 @@ export function GlobalFitPanel({ project }: { project: Project }) {
   const [progress, setProgress] = useState<GlobalFitProgress | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const active = useRef<{ cancel: () => void } | null>(null);
+  useEffect(() => () => active.current?.cancel(), []);
 
   const fitted = PARAM_KEYS.filter((k) => modes[k] !== "fixed");
   const run = () => {
@@ -94,12 +109,21 @@ export function GlobalFitPanel({ project }: { project: Project }) {
       maxIterations: maxIter,
     };
     const ids = chosen.map((x) => x.id);
+    const source = [...chosen];
     const job = globalFitAsync(req, setProgress);
+    active.current = job;
     setRunning(job);
     job.promise
-      .then((result) => setDone({ result, tabIds: ids, before: null }))
+      .then((result) => {
+        if (globalResultIsCurrent(getProject(), source))
+          setDone({ result, tabIds: ids, before: null, source, modes, maxIterations: maxIter });
+        else setError(t("global.stale"));
+      })
       .catch((err: Error) => err.message !== "cancelled" && setError(err.message))
-      .finally(() => setRunning(null));
+      .finally(() => {
+        active.current = null;
+        setRunning(null);
+      });
   };
 
   const tabOf = (id: string) => project.tabs.find((x) => x.id === id);
@@ -118,7 +142,7 @@ export function GlobalFitPanel({ project }: { project: Project }) {
   };
 
   const apply = () => {
-    if (!done) return;
+    if (!done || !currentDone || !globalResultIsCurrent(getProject(), done.source)) return;
     const before: Record<string, ParamSpecs> = {};
     done.tabIds.forEach((id, i) => {
       const tab = tabOf(id);
@@ -127,19 +151,34 @@ export function GlobalFitPanel({ project }: { project: Project }) {
       const v = done.result.values[i];
       updateTab(id, (cur) => {
         const specs = { ...cur.specs };
-        for (const k of fitted) specs[k] = { ...specs[k], value: v[k] };
+        for (const k of PARAM_KEYS.filter((key) => done.modes[key] !== "fixed"))
+          specs[k] = { ...specs[k], value: v[k] };
         return { specs, result: null };
       });
     });
-    setDone({ ...done, before });
+    setDone({
+      ...done,
+      before,
+      source: getProject().tabs.filter((tab) => done.tabIds.includes(tab.id)),
+    });
   };
   const undo = () => {
-    if (!done?.before) return;
+    if (!done?.before || !globalResultIsCurrent(getProject(), done.source)) return;
     for (const [id, specs] of Object.entries(done.before)) updateTab(id, { specs, result: null });
-    setDone({ ...done, before: null });
+    setDone({
+      ...done,
+      before: null,
+      source: getProject().tabs.filter((tab) => done.tabIds.includes(tab.id)),
+    });
   };
 
-  const r = done?.result;
+  const currentDone =
+    done &&
+    done.modes === modes &&
+    done.maxIterations === maxIter &&
+    chosen.map((tab) => tab.id).join() === done.tabIds.join() &&
+    globalResultIsCurrent(project, done.source);
+  const r = currentDone ? done?.result : undefined;
   const shared = fitted.filter((k) => modes[k] === "shared");
   const individual = fitted.filter((k) => modes[k] === "individual");
 
@@ -254,6 +293,12 @@ export function GlobalFitPanel({ project }: { project: Project }) {
         {chosen.length < 2 && <span className="small muted">{t("global.needTwo")}</span>}
       </div>
       {error && <p className="small error">{error}</p>}
+      {done && !currentDone && <p className="small warn">{t("global.stale")}</p>}
+      {done?.before && !currentDone && globalResultIsCurrent(project, done.source) && (
+        <button type="button" className="btn small" onClick={undo}>
+          {t("global.undo")}
+        </button>
+      )}
 
       {r && done && (
         <div className="fit-result">
@@ -313,6 +358,9 @@ export function GlobalFitPanel({ project }: { project: Project }) {
                           {Number.isFinite(e) && e > 0 && (
                             <span className="muted"> ± {fmtNum(e / m.factor, 2)}</span>
                           )}{" "}
+                          {Number.isNaN(e) && (
+                            <span className="warn"> ({t("fit.undetermined")})</span>
+                          )}
                           <span className="muted">{m.unit}</span>
                         </td>
                       </tr>
@@ -333,6 +381,13 @@ export function GlobalFitPanel({ project }: { project: Project }) {
                       {META_BY_KEY[k].unit ? ` (${META_BY_KEY[k].unit})` : ""}
                     </th>
                   ))}
+                  {r.gbArealByTab &&
+                    !r.gbAreal &&
+                    (["rGbA", "cGbA"] as const).map((k) => (
+                      <th key={k}>
+                        <Rich text={GB_AREAL[k].symbol} /> ({GB_AREAL[k].unit})
+                      </th>
+                    ))}
                   <th>{t("global.ssr")}</th>
                   <th>{t("global.ssrOwn")}</th>
                 </tr>
@@ -353,8 +408,29 @@ export function GlobalFitPanel({ project }: { project: Project }) {
                               ± {fmtNum(r.stdErr[i][k]! / META_BY_KEY[k].factor, 2)}
                             </span>
                           )}
+                          {Number.isNaN(r.stdErr[i][k]) && (
+                            <span className="warn"> ({t("fit.undetermined")})</span>
+                          )}
                         </td>
                       ))}
+                      {r.gbArealByTab &&
+                        !r.gbAreal &&
+                        (["rGbA", "cGbA"] as const).map((k) => {
+                          const a = r.gbArealByTab![i];
+                          const e = k === "rGbA" ? a.rErr : a.cErr;
+                          const m = GB_AREAL[k];
+                          return (
+                            <td key={k}>
+                              {fmtNum(a[k] / m.factor, 4)}
+                              {Number.isFinite(e) && (
+                                <span className="muted"> ± {fmtNum(e / m.factor, 2)}</span>
+                              )}
+                              {Number.isNaN(e) && (
+                                <span className="warn"> ({t("fit.undetermined")})</span>
+                              )}
+                            </td>
+                          );
+                        })}
                       <td>{r.ssr[i].toExponential(3)}</td>
                       <td>{own === null ? "—" : `≈ ${own.toExponential(3)}`}</td>
                     </tr>
