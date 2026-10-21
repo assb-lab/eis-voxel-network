@@ -1,7 +1,7 @@
 import {
   PRESETS,
   areaSpecificGb,
-  canCorrectEnds,
+  endCorrectionBlocker,
   type ParamKey,
   type ParamSpec,
   type ParamSpecs,
@@ -165,6 +165,7 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
   ];
   const [explain, setExplain] = useState(false);
   const errors = tab.result?.stdErr ?? {};
+  const endBlocker = endCorrectionBlocker(tab.structure, tab);
   const undetermined = new Set(tab.result?.identifiability?.degenerate.flat() ?? []);
   const areal = areaSpecificGb({
     delta: tab.specs.delta.value,
@@ -313,11 +314,16 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
           <input
             type="checkbox"
             checked={tab.endCorrection ?? false}
-            disabled={busy || !canCorrectEnds(tab.structure, tab)}
+            disabled={busy}
             onChange={(e) => updateTab(tab.id, { endCorrection: e.target.checked })}
           />
           {t("param.endCorrection")}
         </label>
+        {tab.endCorrection && endBlocker && (
+          <span className="small warn">
+            {t("param.endCorrectionOff", { reason: t(`param.endBlocker.${endBlocker}`) })}
+          </span>
+        )}
         <label className="inline">
           <input
             type="checkbox"

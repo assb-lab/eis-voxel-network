@@ -52,6 +52,8 @@ export interface Underlay {
 
 export interface ModelEditorProps {
   endCorrection?: boolean;
+  /** Physical grain size D_p [m], to show the voxel size a generation will set. */
+  particleSize?: number;
   electrodes?: ElectrodeContacts;
   structure: Structure;
   onChange: (s: Structure, cellsPerParticle?: number) => void;
@@ -100,6 +102,11 @@ function snapshot(s: Structure): Structure {
   return { nx: s.nx, ny: s.ny, cells: Uint8Array.from(s.cells), edges: copyEdges(edgesOf(s)) };
 }
 const MAX_GRID = 96;
+
+/** Length in µm with three significant digits. */
+function fmtLen(m: number): string {
+  return `${Number((m * 1e6).toPrecision(3))} µm`;
+}
 const VOID_GB_KEY = "eis-voxel.voidGb";
 
 function useDarkSignal(): number {
@@ -141,6 +148,12 @@ export function ModelEditor(props: ModelEditorProps) {
     voidCluster: 3,
     seed: 1,
   });
+  // The generator starts from the current k; generating sets k to g (keeping D_p).
+  useEffect(() => {
+    setGen((g) =>
+      g.grain === props.cellsPerParticle ? g : { ...g, grain: props.cellsPerParticle },
+    );
+  }, [props.cellsPerParticle]);
   const [trace, setTrace] = useState({ voidBelow: 0.3, gbBelow: 0.3, invert: false });
   const [error, setError] = useState<string | null>(null);
   /** Line every pore with a grain boundary after each edit. */
@@ -151,8 +164,10 @@ export function ModelEditor(props: ModelEditorProps) {
   const work = useRef<Structure | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const lastPt = useRef<{ u: number; v: number } | null>(null);
-  const past = useRef<{ s: Structure; k?: number }[]>([]);
-  const future = useRef<{ s: Structure; k?: number }[]>([]);
+  // History entries; `k` records a change of cells per particle made by the same step.
+  type Step = { s: Structure; k?: { from: number; to: number } };
+  const past = useRef<Step[]>([]);
+  const future = useRef<Step[]>([]);
   const [, bump] = useState(0);
   const [expanded, setExpanded] = useExpanded(cardRef);
   /** Height left for the canvas in the expanded view (the card fills the window). */
@@ -260,7 +275,9 @@ export function ModelEditor(props: ModelEditorProps) {
     (next: { cells?: Uint8Array; edges?: Structure["edges"] }, cellsPerParticle?: number) => {
       past.current.push({
         s: snapshot(structure),
-        ...(cellsPerParticle !== undefined ? { k: props.cellsPerParticle } : {}),
+        ...(cellsPerParticle !== undefined
+          ? { k: { from: props.cellsPerParticle, to: cellsPerParticle } }
+          : {}),
       });
       if (past.current.length > 100) past.current.shift();
       future.current = [];
@@ -298,22 +315,17 @@ export function ModelEditor(props: ModelEditorProps) {
   const undo = useCallback(() => {
     const prev = past.current.pop();
     if (!prev || prev.s.nx !== structure.nx || prev.s.ny !== structure.ny) return;
-    future.current.push({
-      s: snapshot(structure),
-      ...(prev.k !== undefined ? { k: props.cellsPerParticle } : {}),
-    });
-    onChange(prev.s, prev.k);
+    future.current.push({ s: snapshot(structure), k: prev.k });
+    // Restore k only if nobody changed it after this step (e.g. in the parameter form).
+    onChange(prev.s, prev.k && props.cellsPerParticle === prev.k.to ? prev.k.from : undefined);
     bump((v) => v + 1);
   }, [structure, onChange, props.cellsPerParticle]);
 
   const redo = useCallback(() => {
     const next = future.current.pop();
     if (!next || next.s.nx !== structure.nx || next.s.ny !== structure.ny) return;
-    past.current.push({
-      s: snapshot(structure),
-      ...(next.k !== undefined ? { k: props.cellsPerParticle } : {}),
-    });
-    onChange(next.s, next.k);
+    past.current.push({ s: snapshot(structure), k: next.k });
+    onChange(next.s, next.k && props.cellsPerParticle === next.k.from ? next.k.to : undefined);
     bump((v) => v + 1);
   }, [structure, onChange, props.cellsPerParticle]);
 
@@ -758,6 +770,14 @@ export function ModelEditor(props: ModelEditorProps) {
                     style={{ width: 52 }}
                   />
                 </label>
+                {props.particleSize !== undefined && (
+                  <span className="small muted" title={t("model.gen.sizeHint")}>
+                    {t("model.gen.size", {
+                      dp: fmtLen(props.particleSize),
+                      d: fmtLen(props.particleSize / gen.grain),
+                    })}
+                  </span>
+                )}
                 <label className="inline">
                   <input
                     type="checkbox"

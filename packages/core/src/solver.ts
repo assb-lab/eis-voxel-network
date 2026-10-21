@@ -10,6 +10,7 @@ import {
   type ElectrodeContacts,
   voxelSize,
   canCorrectEnds,
+  inContact,
 } from "./model.ts";
 
 /*
@@ -168,13 +169,13 @@ export function buildNetwork(
     topClass[x] = classOf([
       halfKind(s, x, 0, true),
       ...(opts.endCorrection && s.cells[x] === BULK ? [K_GB_END] : []),
-      ...(top?.mask[x] === 0 && top.gap > 0 ? [K_GAP_TOP] : []),
+      ...(top && !inContact(top, x) ? [K_GAP_TOP] : []),
     ]);
     botNode[x] = index[(ny - 1) * nx + x];
     botClass[x] = classOf([
       halfKind(s, x, ny - 1, true),
       ...(opts.endCorrection && s.cells[(ny - 1) * nx + x] === BULK ? [K_GB_END] : []),
-      ...(bottom?.mask[x] === 0 && bottom.gap > 0 ? [K_GAP_BOTTOM] : []),
+      ...(bottom && !inContact(bottom, x) ? [K_GAP_BOTTOM] : []),
     ]);
   }
 
@@ -253,7 +254,8 @@ function elementValues(
     // Convert only internal elements to physical sample units. Interface gaps
     // are then added in physical units and never multiplied by the sample L/H.
     const scale = scaleFactor(net, p);
-    for (let k = 0; k < K_GAP_TOP; k++) {
+    for (let k = 0; k < N_KINDS; k++) {
+      if (k === K_GAP_TOP || k === K_GAP_BOTTOM) continue;
       r[k] *= scale;
       c[k] /= scale;
     }

@@ -6,6 +6,7 @@ import {
   buildNetwork,
   VOID,
   GB,
+  endCorrectionBlocker,
   type ModelParams,
 } from "../src/index.ts";
 const p: ModelParams = {
@@ -72,10 +73,41 @@ test("incomplete grains, legacy cells, physical contacts and disabled autoGB rej
         ...p,
         endCorrection: true,
         electrodes: {
-          top: { mask: [1, 1, 1], gap: 1e-7, eps: 1 },
+          top: { mask: [1, 0, 1], gap: 1e-7, eps: 1 },
           bottom: { mask: [1, 1, 1], gap: 1e-7, eps: 1 },
         },
       }),
   ];
   invalid.forEach((fn) => expect(fn).toThrow("Invalid representative end correction"));
+});
+
+test("full-contact electrodes (or zero gaps) allow the correction and change nothing", () => {
+  const s = filled(3, 6);
+  const f = [1e-2, 1e3, 1e7];
+  const plain = simulate(s, { ...p, endCorrection: true }, f);
+  for (const electrodes of [
+    { top: { mask: [1, 1, 1], gap: 1e-7, eps: 1 }, bottom: { mask: [1, 1, 1], gap: 1e-7, eps: 1 } },
+    { top: { mask: [0, 0, 1], gap: 0, eps: 1 }, bottom: { mask: [1, 1, 1], gap: 1e-7, eps: 1 } },
+  ]) {
+    expect(endCorrectionBlocker(s, { ...p, electrodes })).toBeNull();
+    // The end half GB must be converted to sample units like every internal element.
+    const z = simulate(s, { ...p, endCorrection: true, electrodes }, f);
+    f.forEach((_, i) => {
+      expect(z.re[i] / plain.re[i]).toBeCloseTo(1, 9);
+      expect(z.im[i] / plain.im[i]).toBeCloseTo(1, 9);
+    });
+  }
+});
+
+test("the blocker names why the correction cannot apply", () => {
+  const legacy = filled(3, 6);
+  legacy.cells[0] = GB;
+  expect(endCorrectionBlocker(filled(3, 6), { ...p, autoGb: false })).toBe("autoGb");
+  expect(endCorrectionBlocker(filled(3, 5), p)).toBe("rows");
+  expect(endCorrectionBlocker(legacy, p)).toBe("legacy");
+  const gap = { mask: [1, 0, 1], gap: 1e-7, eps: 1 };
+  expect(endCorrectionBlocker(filled(3, 6), { ...p, electrodes: { top: gap, bottom: gap } })).toBe(
+    "contacts",
+  );
+  expect(endCorrectionBlocker(filled(3, 6), p)).toBeNull();
 });

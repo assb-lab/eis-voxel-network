@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, test, vi } from "vite-plus/test";
 import { newProcess, newProject, newTab } from "../state/project.ts";
 import type { PlotProps } from "../plot/Plot.tsx";
-import { SummaryView } from "./SummaryView.tsx";
+import { SummaryView, contactCells } from "./SummaryView.tsx";
 
 const mock = vi.hoisted(() => ({
   plots: [] as PlotProps[],
@@ -71,4 +71,25 @@ test("a single unloading process keeps open markers and its unloading line style
   const series = mock.plots[1].series;
   expect(series.find((s) => s.kind === "marker" && s.x.length)?.filled).toBe(false);
   expect(series.find((s) => s.kind === "line" && s.x.length)?.dash).toBe("1 1.5");
+});
+
+test("summary table CSV keeps the contact arrangement and gap, not only the rate", () => {
+  const project = newProject();
+  const tab = project.tabs[0];
+  const nx = tab.structure.nx;
+  tab.electrodes = {
+    top: { mask: Array.from({ length: nx }, (_, x) => (x < 2 ? 0 : 1)), gap: 1e-7, eps: 2 },
+    bottom: { mask: Array(nx).fill(0), gap: 0, eps: 1 },
+  };
+  const top = contactCells(tab, "top");
+  expect(top.rate).toBeCloseTo((100 * (nx - 2)) / nx, 10);
+  expect(top).toMatchObject({ gapNm: "100", eps: "2", mask: "00" + "1".repeat(nx - 2) });
+  // δ_gap = 0 is electrical contact.
+  expect(contactCells(tab, "bottom").mask).toBe("1".repeat(nx));
+  expect(contactCells(tab, "bottom").rate).toBe(100);
+  expect(contactCells(newProject().tabs[0], "top").mask).toBe("");
+  // CSV-only columns stay out of the on-screen table.
+  const html = renderToStaticMarkup(createElement(SummaryView, { project }));
+  expect(html).toContain("contact.top (%)");
+  expect(html).not.toContain("top_contact_mask");
 });
