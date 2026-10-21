@@ -77,6 +77,15 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 設定・対象タブ・モデル入力を変えた後は古い共有フィットを反映できず、再計算が必要です。δがタブ別、または固定値が異なる場合は、面積比量とδを含めた共分散による誤差をタブ別に表示します。
 
+### 代表体積の確認
+
+「モデルの解説」の「代表体積の確認」で、グリッド全体と 4 つの象限（Nx/2 × Ny/2）の σ_total、σ_bulk(見かけ)、σ_GB(見かけ) を同じ換算で比べます。
+
+- 相対差（象限平均 − 全体）/ 全体と、象限間のばらつき（変動係数）を表示します。奇数サイズでは中央の行・列を除き、自動粒界の位置は元のグリッドから保持します。サイズ依存の目安で、より大きい領域での収束の保証ではありません
+- 判定は、5% 以内なら収束、5〜20% なら境界的、20% 超なら未収束です
+- 導通しない象限があれば、パーコレーションで伝導が決まっていることを警告します
+- 描いた構造や画像トレースにも、そのまま使えます
+
 ### フィットで決まるもの・決まらないもの
 
 次の組はスペクトルが厳密に変わらないため、全員を同時にフィットしても一意に決まりません（面の粒界のとき）。
@@ -250,6 +259,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 - These are macroscopic values. The fitted voxel σ_bulk and σ_GB are microscopic material constants.
 
 **Shared fit across pressures.** In the summary, the selected tabs with data can be fitted together: each parameter is shared (one value for all tabs; by default the material constants σ_bulk, ε_bulk, σ_GB, ε_GB), per tab (by default Rs, Q, n) or fixed at each tab's value (e.g. L). Each tab keeps its own structure, frequency range and weighting. The result shows the shared values with errors, area-specific GB values, the conditioning, and each tab's weighted SSR next to its own fit's, to compare models with common material constants. Per-tab electrode parameters can also absorb changes; a good fit does not establish structure as the sole cause. Values can be applied to the tabs and the apply undone. Changed settings or model inputs invalidate the result for applying. When δ differs or is fitted per tab, area-specific values and errors (including δ covariance) are reported per tab.
+
+**Is the grid large enough?** The model explanation compares the whole grid with its four quadrants (Nx/2 × Ny/2) under the same conversion: the deviation (quadrant mean − whole) / whole and the spread between quadrants, judged converged below 5 %, borderline up to 20 %, otherwise not converged. A quadrant without a DC path flags percolation-limited conduction. Automatic grain-boundary positions retain the original grid origin; odd dimensions omit the central row or column. This is a size-sensitivity guideline, not a convergence guarantee for larger grids.
 
 **What a fit can determine.** With face boundaries the spectrum is exactly unchanged when (δ, σ_GB, ε_GB) or (D_p, δ) are scaled together, when grain size is traded for boundary properties via (D_p, σ_GB, ε_GB), and when only L/A is kept. Freeing a whole group is flagged before the fit. After the fit, the singular values of the Jacobian give a condition number and the parameter sets the data cannot resolve. Their errors read "not determined"; the others come from a pseudo-inverse covariance. The δ-independent **area-specific** boundary resistance r_GB^A = δ/σ_GB and capacitance c_GB^A = ε₀ε_GB/δ are reported with errors; σ_GB and ε_GB follow from them once δ is fixed from independent information. δ, D_p, A and L are fixed by default.
 

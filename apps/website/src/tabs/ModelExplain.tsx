@@ -1,11 +1,14 @@
 import {
   describeModel,
+  rveCheck,
+  type RveCheck,
   endCorrectionBlocker,
   specValues,
   toModelParams,
   type ModelDescription,
+  type Structure,
 } from "@eis/core";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { formatSi } from "../plot/ticks.ts";
@@ -111,6 +114,72 @@ function TilingFigure({ m, t }: { m: ModelDescription; t: T }) {
   );
 }
 
+/** σ in mS/cm, or a dash when undefined. */
+const ms = (v: number) => (Number.isFinite(v) ? `${Number((v * 10).toPrecision(3))}` : "—");
+const pct = (v: number) => (Number.isFinite(v) ? `${(v * 100).toFixed(1)} %` : "—");
+
+function RveTable({ r, t }: { r: RveCheck; t: T }) {
+  const q = ["sigmaTotal", "sigmaBulkApparent", "sigmaGbApparent"] as const;
+  const head = ["$σ$_{total}", "$σ$_{bulk,app}", "$σ$_{GB,app}"];
+  return (
+    <>
+      <div className="table-scroll">
+        <table className="param-table explain-table">
+          <thead>
+            <tr>
+              <th>{t("explain.rveWindow")}</th>
+              <th>
+                <Rich text="$N$_{x} × $N$_{y}" />
+              </th>
+              {head.map((h) => (
+                <th key={h}>
+                  <Rich text={h} /> (mS cm⁻¹)
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {r.windows.map((w) => (
+              <tr key={w.id} className={w.id === "full" ? "rve-full" : undefined}>
+                <th scope="row">
+                  {t(`explain.rve.${w.id}`)}
+                  {!w.connected && <span className="warn"> ({t("explain.rveNoPath")})</span>}
+                </th>
+                <td>
+                  {w.nx} × {w.ny}
+                </td>
+                {q.map((k) => (
+                  <td key={k}>{ms(w.metrics[k])}</td>
+                ))}
+              </tr>
+            ))}
+            <tr>
+              <th scope="row">{t("explain.rveChange")}</th>
+              <td />
+              {r.summary.map((s) => (
+                <td key={s.quantity} className={`rve-${s.verdict}`}>
+                  {s.verdict === "na" ? t("explain.rveNa") : pct(s.change)}
+                </td>
+              ))}
+            </tr>
+            <tr>
+              <th scope="row">{t("explain.rveSpread")}</th>
+              <td />
+              {r.summary.map((s) => (
+                <td key={s.quantity} className={`rve-${s.verdict}`}>
+                  {s.verdict === "na" ? "—" : pct(s.spread)}
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {r.percolation && <p className="small warn">{t("explain.rvePercolation")}</p>}
+      <p className="small muted">{t("explain.rveHint")}</p>
+    </>
+  );
+}
+
 function Row({ k, v }: { k: string; v: string }) {
   return (
     <tr>
@@ -137,6 +206,31 @@ export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () =
   const key = JSON.stringify(params);
   // params is captured through key.
   const m = useMemo(() => describeModel(tab.structure, params), [tab.structure, key]);
+  const [rve, setRve] = useState<{
+    key: string;
+    structure: Structure;
+    result: RveCheck | null;
+    error?: string;
+  } | null>(null);
+  const rveKey = `${key}|${tab.structure.nx}|${tab.structure.ny}`;
+  const runRve = () => {
+    setRve({ key: rveKey, structure: tab.structure, result: null });
+    // Let the "running" state paint before the (short) synchronous computation.
+    setTimeout(() => {
+      try {
+        setRve({ key: rveKey, structure: tab.structure, result: rveCheck(tab.structure, params) });
+      } catch (err) {
+        setRve({
+          key: rveKey,
+          structure: tab.structure,
+          result: null,
+          error: (err as Error).message,
+        });
+      }
+    }, 30);
+  };
+  // A result belongs to the structure and parameters it was computed for.
+  const rveNow = rve && rve.key === rveKey && rve.structure === tab.structure ? rve : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -301,6 +395,28 @@ export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () =
             />
           </tbody>
         </table>
+
+        <h3>{t("explain.rve")}</h3>
+        <p className="small">{t("explain.rveText")}</p>
+        <div className="form-row">
+          <button
+            type="button"
+            className="btn small primary"
+            onClick={runRve}
+            disabled={!!rveNow && !rveNow.result && !rveNow.error}
+          >
+            {rveNow && !rveNow.result && !rveNow.error
+              ? t("explain.rveRunning")
+              : t("explain.rveRun")}
+          </button>
+          {rveNow?.result && (
+            <span className={`small rve-${rveNow.result.verdict}`}>
+              {t(`explain.rveOverall.${rveNow.result.verdict}`)}
+            </span>
+          )}
+        </div>
+        {rveNow?.error && <p className="small error">{rveNow.error}</p>}
+        {rveNow?.result && <RveTable r={rveNow.result} t={t} />}
 
         <h3>{t("explain.limits")}</h3>
         <ul className="small explain-list">

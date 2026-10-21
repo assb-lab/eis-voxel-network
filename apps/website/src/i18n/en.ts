@@ -260,7 +260,31 @@ export const en = {
   "explain.solidFaces": "Bulk|Bulk faces with a GB",
   "explain.poreFaces": "Void|Bulk faces with a GB",
   "explain.facesValue": "{gb} / {all}",
-  "explain.limits": "5. Assumptions and limits",
+  "explain.rve": "5. Is the grid large enough?",
+  "explain.rveText":
+    "The grid is compared with its four quadrants (half of Nx and Ny each), converted to the sample in the same way. The reported deviation is (quadrant mean − whole) / whole; spread is the coefficient of variation. This is a size-sensitivity check, not a guarantee for larger grids. Odd dimensions omit the central row or column.",
+  "explain.rveRun": "Check",
+  "explain.rveRunning": "Computing…",
+  "explain.rveWindow": "Window",
+  "explain.rve.full": "Whole grid",
+  "explain.rve.topLeft": "Top left",
+  "explain.rve.topRight": "Top right",
+  "explain.rve.bottomLeft": "Bottom left",
+  "explain.rve.bottomRight": "Bottom right",
+  "explain.rveNoPath": "no DC path",
+  "explain.rveChange": "Quadrant deviation relative to whole",
+  "explain.rveSpread": "Spread between quadrants (CV)",
+  "explain.rveNa": "no GB",
+  "explain.rveOverall.ok":
+    "Within the convergence guideline: deviation and spread are both at most 5 %.",
+  "explain.rveOverall.fair": "Borderline: changes of 5–20 %. A larger grid would be safer.",
+  "explain.rveOverall.poor":
+    "Not converged: changes above 20 % (or a quadrant does not conduct). Use a larger grid or more grains.",
+  "explain.rvePercolation":
+    "A quadrant has no resistive path although the whole grid conducts: conduction is percolation-limited, and the result depends strongly on the drawn piece.",
+  "explain.rveHint":
+    "Below 5 %: converged; 5–20 %: borderline; above 20 %: not converged. With regular grains, the finite ends alone (N−1 boundaries) make σ_GB depend on the size; the end correction removes that.",
+  "explain.limits": "6. Assumptions and limits",
   "explain.limit2d":
     "2D: the cross-section stands for a strip uniform in depth, so 3D detours around a void or a contact are missing.",
   "explain.limitThin":
