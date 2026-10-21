@@ -865,6 +865,16 @@ input.invalid {
   border-radius: 50%;
 }
 
+.github-link {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  text-decoration: none;
+}
+
 .banner {
   display: flex;
   align-items: center;
