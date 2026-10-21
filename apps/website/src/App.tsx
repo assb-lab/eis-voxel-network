@@ -1,8 +1,10 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import logoUrl from "./assets/logo.svg";
 import { setLang, useLang, useT, type Lang } from "./i18n/index.ts";
 import { setThemePref, useThemePref, type ThemePref } from "./lib/theme.ts";
+import { Onboarding, shouldShowOnboarding } from "./onboarding/Onboarding.tsx";
 import { downloadText } from "./plot/export.ts";
+import { demoProject } from "./state/demo.ts";
 import {
   SUMMARY,
   deserialize,
@@ -56,6 +58,13 @@ function ProjectMenu() {
       <button
         type="button"
         className="btn small"
+        onClick={() => confirm(t("project.confirmDemo")) && setProject(demoProject())}
+      >
+        {t("project.demo")}
+      </button>
+      <button
+        type="button"
+        className="btn small"
         onClick={() =>
           downloadText(
             `${project.name.replace(/[^\w.-]+/g, "_") || "project"}.eisvoxel.json`,
@@ -76,6 +85,7 @@ export function App() {
   const lang = useLang();
   const project = useProject();
   const tab = project.tabs.find((x) => x.id === project.active) ?? project.tabs[0];
+  const [tour, setTour] = useState(shouldShowOnboarding);
 
   return (
     <div className="app">
@@ -89,6 +99,15 @@ export function App() {
         </div>
         <div className="spacer" />
         <ProjectMenu />
+        <button
+          type="button"
+          className="btn small help-btn"
+          onClick={() => setTour(true)}
+          title={t("onb.help")}
+          aria-label={t("onb.help")}
+        >
+          ?
+        </button>
         <div className="toolbar">
           <div className="segmented" role="group" aria-label={t("theme.label")}>
             {THEMES.map((th) => (
@@ -124,6 +143,7 @@ export function App() {
           <PressureTabView key={tab.id} tab={tab} />
         )}
       </main>
+      {tour && <Onboarding onClose={() => setTour(false)} />}
     </div>
   );
 }

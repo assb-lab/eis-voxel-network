@@ -687,3 +687,88 @@ input.invalid {
 .summary-table tbody tr:hover {
   background: var(--accent-soft);
 }
+
+/* ---------- Onboarding ---------- */
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 100;
+}
+
+.modal {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+  width: min(620px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  padding: 20px 24px;
+}
+
+.modal h2 {
+  margin: 6px 0 10px;
+  font-size: 20px;
+}
+
+.onb-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.onb-body p {
+  margin: 0 0 10px;
+  line-height: 1.6;
+}
+
+.onb-figure {
+  width: 100%;
+  height: auto;
+  margin: 4px 0 10px;
+  background: var(--surface-2);
+  border-radius: 8px;
+}
+
+.onb-dots {
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  margin: 8px 0 14px;
+}
+
+.onb-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border);
+}
+
+.onb-dots span.on {
+  background: var(--accent);
+}
+
+.onb-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.onb-actions .spacer {
+  flex: 1;
+}
+
+.help-btn {
+  width: 28px;
+  justify-content: center;
+  font-weight: 700;
+  border-radius: 50%;
+}
