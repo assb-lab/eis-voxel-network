@@ -1079,3 +1079,21 @@ input.invalid {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
+.rve-ok {
+  color: var(--ok);
+}
+
+/* Amber for borderline, readable on light and dark surfaces. */
+.rve-fair {
+  color: #c27803;
+}
+
+.rve-poor {
+  color: var(--danger);
+}
+
+.rve-full th,
+.rve-full td {
+  font-weight: 600;
+}

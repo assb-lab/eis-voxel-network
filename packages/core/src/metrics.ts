@@ -24,8 +24,12 @@ export interface Macroscopic {
 const F_DC = 1e-7;
 
 /** Macroscopic quantities derived from the network (as one would read them from a fit). */
-export function macroscopic(s: Structure, p: ModelParams): Macroscopic {
-  const net = buildNetwork(s, p);
+export function macroscopic(
+  s: Structure,
+  p: ModelParams,
+  origin?: { x: number; y: number },
+): Macroscopic {
+  const net = buildNetwork(s, p, origin);
   const rTotal = hasDcPath(net, p) ? sampleImpedance(net, p, [F_DC]).re[0] : Infinity;
   const rBulk = hasDcPath(net, p, true)
     ? sampleImpedance(net, p, [F_DC], { idealGb: true }).re[0]
