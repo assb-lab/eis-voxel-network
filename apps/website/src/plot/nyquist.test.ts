@@ -44,10 +44,12 @@ test("an unresolved monotonic electrode tail does not invent an arc endpoint", (
   ).toBeNull();
 });
 
-test("the model DC endpoint takes precedence over a different measured arc", async () => {
+test("the arc view spans both the model and the measured arc", async () => {
   const { selectArcEnd } = await import("./nyquist.ts");
   const data = rcWithTail(true);
   expect(selectArcEnd(2000, data)).toBe(2000);
+  // An unfitted model with a smaller arc must not cut off the measured one.
+  expect(selectArcEnd(300, data)).toBeGreaterThan(900);
   expect(selectArcEnd(Infinity, data)).toBeGreaterThan(900);
   expect(selectArcEnd(null, null)).toBeNull();
   expect(arcWindow(2000)!.max).toBeGreaterThanOrEqual(1.15 * 2000);
