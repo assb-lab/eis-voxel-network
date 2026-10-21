@@ -4,6 +4,7 @@ import {
   EPS0,
   VOID,
   canCorrectEnds,
+  contactFraction,
   countCells,
   voxelSize,
   type ModelParams,
@@ -131,8 +132,7 @@ export function describeModel(s: Structure, p: ModelParams): ModelDescription {
   if (p.electrodes) {
     contacts = (["top", "bottom"] as const).map((side) => {
       const c = p.electrodes![side];
-      const open = c.gap > 0 ? c.mask.filter((v) => v === 0).length : 0;
-      return { side, contact: 1 - open / Math.max(1, c.mask.length), gap: c.gap, eps: c.eps };
+      return { side, contact: contactFraction(c), gap: c.gap, eps: c.eps };
     });
     for (const c of contacts)
       if (c.contact < 1)
