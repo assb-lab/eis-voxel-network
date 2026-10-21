@@ -1,0 +1,409 @@
+import { ComplexBand } from "./band.ts";
+import { BULK, EPS0, GB, VOID, type ModelParams, type Structure, voxelSize } from "./model.ts";
+
+/*
+ * Nodal network following Eckhardt et al., J. Electrochem. Soc. 168, 090516 (2021):
+ * one node per voxel centre; the branch between two neighbouring nodes is the
+ * series connection of the two half-voxel elements (plus a δ-thick grain
+ * boundary when the voxels belong to different particles). Each element is an
+ * RC element with R = L/(σ a) and C = ε a / L; voids are pure capacitors
+ * (Eckhardt et al., ACS Appl. Mater. Interfaces 2022).
+ *
+ * GB cells model a δ-thick boundary layer drawn one voxel wide. A link that
+ * crosses the layer sees thickness δ/2 per half; a link running along the
+ * layer sees length d/2 through a cross-section δ·d.
+ */
+
+/** Element kinds a branch can be built from. */
+const K_BULK = 0; // half bulk voxel: L = d/2, a = d²
+const K_GB_CROSS = 1; // half GB voxel crossed: L = δ/2, a = d²
+const K_GB_ALONG = 2; // half GB voxel along the layer: L = d/2, a = δ·d
+const K_VOID = 3; // half void voxel: capacitor, L = d/2, a = d²
+const K_GB_IFACE = 4; // implicit particle boundary: L = δ, a = d²
+const N_KINDS = 5;
+
+export interface Network {
+  nx: number;
+  ny: number;
+  n: number;
+  bw: number;
+  /** Node index of cell (x, y). */
+  index: Int32Array;
+  /** Internal branches: node a, node b, class id. */
+  linkA: Int32Array;
+  linkB: Int32Array;
+  linkClass: Int32Array;
+  /** Electrode branches: node, class id. */
+  topNode: Int32Array;
+  topClass: Int32Array;
+  botNode: Int32Array;
+  botClass: Int32Array;
+  /** classes[c] = element-kind multiplicities (length N_KINDS). */
+  classes: Int32Array[];
+  /** Effective height / width of the drawn grid in units of d and δ: H = hD·d + hDelta·δ. */
+  hD: number;
+  hDelta: number;
+  wD: number;
+  wDelta: number;
+}
+
+function cellAt(s: Structure, x: number, y: number): number {
+  if (x < 0 || y < 0 || x >= s.nx || y >= s.ny) return -1;
+  return s.cells[y * s.nx + x];
+}
+
+/** Half-element kind for a link through cell (x, y) in the vertical (v) or horizontal direction. */
+function halfKind(s: Structure, x: number, y: number, vertical: boolean): number {
+  const c = cellAt(s, x, y);
+  if (c === VOID) return K_VOID;
+  if (c === GB) {
+    const along = vertical
+      ? cellAt(s, x, y - 1) === GB || cellAt(s, x, y + 1) === GB
+      : cellAt(s, x - 1, y) === GB || cellAt(s, x + 1, y) === GB;
+    return along ? K_GB_ALONG : K_GB_CROSS;
+  }
+  return K_BULK;
+}
+
+/** Build the network topology for a structure. Numeric values are applied per frequency. */
+export function buildNetwork(
+  s: Structure,
+  opts: { cellsPerParticle: number; autoGb: boolean },
+): Network {
+  const { nx, ny } = s;
+  const n = nx * ny;
+  const rowMajor = nx <= ny;
+  const bw = rowMajor ? nx : ny;
+  const index = new Int32Array(n);
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++) index[y * nx + x] = rowMajor ? y * nx + x : x * ny + y;
+
+  const k = Math.max(1, Math.round(opts.cellsPerParticle));
+  const classKey = new Map<string, number>();
+  const classes: Int32Array[] = [];
+  const classOf = (kinds: number[]): number => {
+    const counts = new Int32Array(N_KINDS);
+    for (const kd of kinds) counts[kd]++;
+    const key = counts.join(",");
+    let id = classKey.get(key);
+    if (id === undefined) {
+      id = classes.length;
+      classes.push(counts);
+      classKey.set(key, id);
+    }
+    return id;
+  };
+
+  const la: number[] = [];
+  const lb: number[] = [];
+  const lc: number[] = [];
+  const addLink = (x1: number, y1: number, x2: number, y2: number, vertical: boolean) => {
+    const kinds = [halfKind(s, x1, y1, vertical), halfKind(s, x2, y2, vertical)];
+    if (
+      opts.autoGb &&
+      cellAt(s, x1, y1) === BULK &&
+      cellAt(s, x2, y2) === BULK &&
+      (Math.floor(x1 / k) !== Math.floor(x2 / k) || Math.floor(y1 / k) !== Math.floor(y2 / k))
+    ) {
+      kinds.push(K_GB_IFACE);
+    }
+    la.push(index[y1 * nx + x1]);
+    lb.push(index[y2 * nx + x2]);
+    lc.push(classOf(kinds));
+  };
+  for (let y = 0; y < ny; y++) {
+    for (let x = 0; x < nx; x++) {
+      if (x + 1 < nx) addLink(x, y, x + 1, y, false);
+      if (y + 1 < ny) addLink(x, y, x, y + 1, true);
+    }
+  }
+
+  const topNode = new Int32Array(nx);
+  const topClass = new Int32Array(nx);
+  const botNode = new Int32Array(nx);
+  const botClass = new Int32Array(nx);
+  for (let x = 0; x < nx; x++) {
+    topNode[x] = index[x];
+    topClass[x] = classOf([halfKind(s, x, 0, true)]);
+    botNode[x] = index[(ny - 1) * nx + x];
+    botClass[x] = classOf([halfKind(s, x, ny - 1, true)]);
+  }
+
+  // Physical extent: GB voxels crossed by the transport direction are δ thick.
+  let hD = 0;
+  let hDelta = 0;
+  for (let x = 0; x < nx; x++)
+    for (let y = 0; y < ny; y++) {
+      if (halfKind(s, x, y, true) === K_GB_CROSS) hDelta++;
+      else hD++;
+    }
+  let wD = 0;
+  let wDelta = 0;
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++) {
+      if (halfKind(s, x, y, false) === K_GB_CROSS) wDelta++;
+      else wD++;
+    }
+
+  return {
+    nx,
+    ny,
+    n,
+    bw,
+    index,
+    linkA: Int32Array.from(la),
+    linkB: Int32Array.from(lb),
+    linkClass: Int32Array.from(lc),
+    topNode,
+    topClass,
+    botNode,
+    botClass,
+    classes,
+    hD: hD / nx,
+    hDelta: hDelta / nx,
+    wD: wD / ny,
+    wDelta: wDelta / ny,
+  };
+}
+
+/** Per-kind element values for given parameters. */
+function elementValues(p: ModelParams): { r: Float64Array; c: Float64Array } {
+  const d = voxelSize(p);
+  const a = d * d;
+  const r = new Float64Array(N_KINDS);
+  const c = new Float64Array(N_KINDS);
+  const set = (kind: number, L: number, area: number, sigma: number, eps: number) => {
+    r[kind] = sigma > 0 ? L / (sigma * area) : Infinity;
+    c[kind] = (EPS0 * eps * area) / L;
+  };
+  set(K_BULK, d / 2, a, p.sigmaBulk, p.epsBulk);
+  set(K_GB_CROSS, p.delta / 2, a, p.sigmaGb, p.epsGb);
+  set(K_GB_ALONG, d / 2, p.delta * d, p.sigmaGb, p.epsGb);
+  set(K_VOID, d / 2, a, 0, p.epsVoid);
+  set(K_GB_IFACE, p.delta, a, p.sigmaGb, p.epsGb);
+  return { r, c };
+}
+
+/** Geometric factor that scales the drawn grid (a representative volume) to the sample A, L. */
+export function scaleFactor(net: Network, p: ModelParams): number {
+  const d = voxelSize(p);
+  const H = net.hD * d + net.hDelta * p.delta;
+  const W = net.wD * d + net.wDelta * p.delta;
+  // Grid depth is one voxel (d), as in the 2D model of Eckhardt et al.
+  return (p.thickness / H) * ((W * d) / p.area);
+}
+
+/** Workspace reused across frequencies to avoid allocations. */
+class Workspace {
+  readonly band: ComplexBand;
+  readonly vRe: Float64Array;
+  readonly vIm: Float64Array;
+  readonly yRe: Float64Array;
+  readonly yIm: Float64Array;
+  constructor(net: Network) {
+    this.band = new ComplexBand(net.n, net.bw);
+    this.vRe = new Float64Array(net.n);
+    this.vIm = new Float64Array(net.n);
+    this.yRe = new Float64Array(net.classes.length);
+    this.yIm = new Float64Array(net.classes.length);
+  }
+}
+
+/** Admittance of each branch class at angular frequency w. */
+function classAdmittances(
+  net: Network,
+  ev: { r: Float64Array; c: Float64Array },
+  w: number,
+  outRe: Float64Array,
+  outIm: Float64Array,
+): void {
+  // Impedance of each element kind.
+  const zRe = new Float64Array(N_KINDS);
+  const zIm = new Float64Array(N_KINDS);
+  for (let kd = 0; kd < N_KINDS; kd++) {
+    const R = ev.r[kd];
+    const C = ev.c[kd];
+    if (!Number.isFinite(R)) {
+      zRe[kd] = 0;
+      zIm[kd] = -1 / (w * C);
+    } else {
+      // R / (1 + jωRC)
+      const x = w * R * C;
+      const den = 1 + x * x;
+      zRe[kd] = R / den;
+      zIm[kd] = (-R * x) / den;
+    }
+  }
+  for (let ci = 0; ci < net.classes.length; ci++) {
+    const counts = net.classes[ci];
+    let re = 0;
+    let im = 0;
+    for (let kd = 0; kd < N_KINDS; kd++) {
+      if (counts[kd]) {
+        re += counts[kd] * zRe[kd];
+        im += counts[kd] * zIm[kd];
+      }
+    }
+    const den = re * re + im * im;
+    outRe[ci] = re / den;
+    outIm[ci] = -im / den;
+  }
+}
+
+/** Solve node potentials (top electrode at 1 V, bottom at 0 V); returns the grid current. */
+function solveAt(
+  net: Network,
+  ev: { r: Float64Array; c: Float64Array },
+  w: number,
+  ws: Workspace,
+): { iRe: number; iIm: number } {
+  const { band, vRe, vIm, yRe, yIm } = ws;
+  classAdmittances(net, ev, w, yRe, yIm);
+  band.clear();
+  vRe.fill(0);
+  vIm.fill(0);
+  const { linkA, linkB, linkClass } = net;
+  for (let l = 0; l < linkA.length; l++) {
+    const a = linkA[l];
+    const b = linkB[l];
+    const c = linkClass[l];
+    const gr = yRe[c];
+    const gi = yIm[c];
+    band.add(a, a, gr, gi);
+    band.add(b, b, gr, gi);
+    band.add(a, b, -gr, -gi);
+  }
+  for (let x = 0; x < net.nx; x++) {
+    const t = net.topNode[x];
+    const tc = net.topClass[x];
+    band.add(t, t, yRe[tc], yIm[tc]);
+    vRe[t] += yRe[tc];
+    vIm[t] += yIm[tc];
+    const b = net.botNode[x];
+    const bc = net.botClass[x];
+    band.add(b, b, yRe[bc], yIm[bc]);
+  }
+  band.factor();
+  band.solve(vRe, vIm);
+  // Current leaving the top electrode: Σ y (1 − V)
+  let iRe = 0;
+  let iIm = 0;
+  for (let x = 0; x < net.nx; x++) {
+    const t = net.topNode[x];
+    const tc = net.topClass[x];
+    const dr = 1 - vRe[t];
+    const di = -vIm[t];
+    iRe += yRe[tc] * dr - yIm[tc] * di;
+    iIm += yRe[tc] * di + yIm[tc] * dr;
+  }
+  return { iRe, iIm };
+}
+
+export interface Spectrum {
+  freq: Float64Array;
+  re: Float64Array;
+  im: Float64Array;
+}
+
+/**
+ * Impedance of the sample alone (no series resistance or electrode element),
+ * scaled to area A and thickness L.
+ */
+export function sampleImpedance(net: Network, p: ModelParams, freq: ArrayLike<number>): Spectrum {
+  const ev = elementValues(p);
+  const ws = new Workspace(net);
+  const scale = scaleFactor(net, p);
+  const out: Spectrum = {
+    freq: Float64Array.from(freq),
+    re: new Float64Array(freq.length),
+    im: new Float64Array(freq.length),
+  };
+  for (let i = 0; i < freq.length; i++) {
+    const { iRe, iIm } = solveAt(net, ev, 2 * Math.PI * freq[i], ws);
+    const den = iRe * iRe + iIm * iIm;
+    out.re[i] = (scale * iRe) / den;
+    out.im[i] = (-scale * iIm) / den;
+  }
+  return out;
+}
+
+/** Total impedance: Rs + Z_sample + Z_CPE (electrode), with Z_CPE = 1 / (Q (jω)^n). */
+export function totalImpedance(net: Network, p: ModelParams, freq: ArrayLike<number>): Spectrum {
+  const z = sampleImpedance(net, p, freq);
+  for (let i = 0; i < freq.length; i++) {
+    z.re[i] += p.rs;
+    if (p.cpeQ > 0) {
+      const w = 2 * Math.PI * freq[i];
+      const mag = 1 / (p.cpeQ * Math.pow(w, p.cpeN));
+      const ph = (-Math.PI / 2) * p.cpeN;
+      z.re[i] += mag * Math.cos(ph);
+      z.im[i] += mag * Math.sin(ph);
+    }
+  }
+  return z;
+}
+
+/** Convenience: build the network and compute the total impedance. */
+export function simulate(s: Structure, p: ModelParams, freq: ArrayLike<number>): Spectrum {
+  return totalImpedance(buildNetwork(s, p), p, freq);
+}
+
+/**
+ * Local current density magnitude at each cell (normalised to the maximum),
+ * e.g. to visualise percolation paths as in Eckhardt et al. 2021, Fig. 3c/d.
+ */
+export function currentMap(s: Structure, p: ModelParams, f: number): Float64Array {
+  const net = buildNetwork(s, p);
+  const ev = elementValues(p);
+  const ws = new Workspace(net);
+  solveAt(net, ev, 2 * Math.PI * f, ws);
+  const { vRe, vIm, yRe, yIm } = ws;
+  const jx = new Float64Array(net.n);
+  const jy = new Float64Array(net.n);
+  const jxIm = new Float64Array(net.n);
+  const jyIm = new Float64Array(net.n);
+  // Accumulate half of each branch current onto both end nodes, per direction.
+  const { nx, ny, index } = net;
+  const addBranch = (a: number, b: number, c: number, vertical: boolean) => {
+    const dr = vRe[a] - vRe[b];
+    const di = vIm[a] - vIm[b];
+    const ir = yRe[c] * dr - yIm[c] * di;
+    const ii = yRe[c] * di + yIm[c] * dr;
+    const tr = vertical ? jy : jx;
+    const ti = vertical ? jyIm : jxIm;
+    tr[a] += ir / 2;
+    ti[a] += ii / 2;
+    tr[b] += ir / 2;
+    ti[b] += ii / 2;
+  };
+  for (let l = 0; l < net.linkA.length; l++) {
+    const a = net.linkA[l];
+    const b = net.linkB[l];
+    // Vertical neighbours differ by nx in row-major order and by 1 in column-major order.
+    const vertical = Math.abs(a - b) === (nx <= ny ? nx : 1);
+    addBranch(a, b, net.linkClass[l], vertical);
+  }
+  for (let x = 0; x < nx; x++) {
+    const t = net.topNode[x];
+    const tc = net.topClass[x];
+    const dr = 1 - vRe[t];
+    const di = -vIm[t];
+    jy[t] += (yRe[tc] * dr - yIm[tc] * di) / 2;
+    jyIm[t] += (yRe[tc] * di + yIm[tc] * dr) / 2;
+    const b = net.botNode[x];
+    const bc = net.botClass[x];
+    jy[b] += (yRe[bc] * vRe[b] - yIm[bc] * vIm[b]) / 2;
+    jyIm[b] += (yRe[bc] * vIm[b] + yIm[bc] * vRe[b]) / 2;
+  }
+  const out = new Float64Array(net.n);
+  let max = 0;
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++) {
+      const i = index[y * nx + x];
+      const m = Math.hypot(jx[i], jxIm[i], jy[i], jyIm[i]);
+      out[y * nx + x] = m;
+      if (m > max) max = m;
+    }
+  if (max > 0) for (let i = 0; i < out.length; i++) out[i] /= max;
+  return out;
+}
