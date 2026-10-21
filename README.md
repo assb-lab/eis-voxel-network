@@ -195,7 +195,14 @@ vp run build      # 単一 HTML → apps/website/dist/index.html
 - `apps/website` — React UI（`vite-plugin-singlefile` で JS/CSS/Worker をインライン化）
 - `packages/core` — ソルバ、フィット、DRT、パーサ、プリセット（UI 非依存、テストあり）
 
-CI（GitHub Actions）で check / test / build を実行し、ビルドした `index.html` を artifact として保存します。
+CI（GitHub Actions）は使いません。チェックはローカルの git hooks（Vite+）で行います。
+
+- `vp install` の時点で、`prepare` の `vp config` がフックを有効にします
+- **pre-commit**: `vp staged`（ステージしたファイルに `vp check --fix`）
+- **pre-push**: `vp run ready`（`vp check`、全テスト、単一 HTML のビルド）
+- PR をマージする前にも `vp run ready` を実行してください
+- 単一 HTML はローカルの `apps/website/dist/index.html` にできます
+- フックを一時的に止めるときは `VP_GIT_HOOKS=0 git push`
 
 ## English
 
@@ -239,6 +246,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
 
 **Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It requires auto k×k boundaries, ny divisible by k, no legacy GB voxels and no independent contact masks. It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface; incompatible edits disable it. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation synchronizes k to the chosen g while keeping D_p; Undo/Redo restores k and structure together. Old projects are not inferred or rewritten.
+
+**Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 
 ## 参考文献 / References
 
