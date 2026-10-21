@@ -1,0 +1,19 @@
+{
+  "name": "@eis/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "2D voxel-network impedance solver, fitting and DRT for solid electrolytes.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vp test",
+    "check": "vp check"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
+  }
+}
