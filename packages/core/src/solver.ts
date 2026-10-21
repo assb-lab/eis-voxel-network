@@ -228,14 +228,20 @@ export function scaleFactor(net: Network, p: ModelParams): number {
 /** Workspace reused across frequencies to avoid allocations. */
 class Workspace {
   readonly band: ComplexBand;
+  /** Potentials with the top electrode at 1 V and the bottom at 0 V. */
   readonly vRe: Float64Array;
   readonly vIm: Float64Array;
+  /** The mirrored problem (top 0 V, bottom 1 V); u = 1 − v in exact arithmetic. */
+  readonly uRe: Float64Array;
+  readonly uIm: Float64Array;
   readonly yRe: Float64Array;
   readonly yIm: Float64Array;
   constructor(net: Network) {
     this.band = new ComplexBand(net.n, net.bw);
     this.vRe = new Float64Array(net.n);
     this.vIm = new Float64Array(net.n);
+    this.uRe = new Float64Array(net.n);
+    this.uIm = new Float64Array(net.n);
     this.yRe = new Float64Array(net.classes.length);
     this.yIm = new Float64Array(net.classes.length);
   }
@@ -287,18 +293,38 @@ function classAdmittances(
   }
 }
 
-/** Solve node potentials (top electrode at 1 V, bottom at 0 V); returns the grid current. */
+/**
+ * Voltage drop v_a − v_b of an internal branch. Potentials close to 1 V lose
+ * their small differences to rounding, so the drop is taken from whichever of
+ * the two mirrored solutions has the smaller potentials at the branch.
+ */
+function branchDrop(ws: Workspace, a: number, b: number): [number, number] {
+  const { vRe, vIm, uRe, uIm } = ws;
+  const mv = Math.max(vRe[a] ** 2 + vIm[a] ** 2, vRe[b] ** 2 + vIm[b] ** 2);
+  const mu = Math.max(uRe[a] ** 2 + uIm[a] ** 2, uRe[b] ** 2 + uIm[b] ** 2);
+  return mu < mv ? [uRe[b] - uRe[a], uIm[b] - uIm[a]] : [vRe[a] - vRe[b], vIm[a] - vIm[b]];
+}
+
+/**
+ * Solve node potentials (top electrode at 1 V, bottom at 0 V) and return the
+ * grid current. The current follows from Tellegen's theorem, I = Σ y |ΔV|² over
+ * all branches: every term has a non-negative real part, so a tiny conduction
+ * current next to a large displacement current (e.g. a blocking void layer)
+ * is not lost to cancellation as it is in Σ y_top (1 − V).
+ */
 function solveAt(
   net: Network,
   ev: { r: Float64Array; c: Float64Array },
   w: number,
   ws: Workspace,
 ): { iRe: number; iIm: number } {
-  const { band, vRe, vIm, yRe, yIm } = ws;
+  const { band, vRe, vIm, uRe, uIm, yRe, yIm } = ws;
   classAdmittances(net, ev, w, yRe, yIm);
   band.clear();
   vRe.fill(0);
   vIm.fill(0);
+  uRe.fill(0);
+  uIm.fill(0);
   const { linkA, linkB, linkClass } = net;
   for (let l = 0; l < linkA.length; l++) {
     const a = linkA[l];
@@ -319,19 +345,29 @@ function solveAt(
     const b = net.botNode[x];
     const bc = net.botClass[x];
     band.add(b, b, yRe[bc], yIm[bc]);
+    uRe[b] += yRe[bc];
+    uIm[b] += yIm[bc];
   }
   band.factor();
   band.solve(vRe, vIm);
-  // Current leaving the top electrode: Σ y (1 − V)
+  band.solve(uRe, uIm);
   let iRe = 0;
   let iIm = 0;
+  const add = (c: number, dr: number, di: number) => {
+    const m = dr * dr + di * di;
+    iRe += yRe[c] * m;
+    iIm += yIm[c] * m;
+  };
+  for (let l = 0; l < linkA.length; l++) {
+    const [dr, di] = branchDrop(ws, linkA[l], linkB[l]);
+    add(linkClass[l], dr, di);
+  }
   for (let x = 0; x < net.nx; x++) {
+    // Top branch drop 1 − v_t = u_t; bottom branch drop v_b.
     const t = net.topNode[x];
-    const tc = net.topClass[x];
-    const dr = 1 - vRe[t];
-    const di = -vIm[t];
-    iRe += yRe[tc] * dr - yIm[tc] * di;
-    iIm += yRe[tc] * di + yIm[tc] * dr;
+    add(net.topClass[x], uRe[t], uIm[t]);
+    const b = net.botNode[x];
+    add(net.botClass[x], vRe[b], vIm[b]);
   }
   return { iRe, iIm };
 }
@@ -429,7 +465,7 @@ export function currentMap(s: Structure, p: ModelParams, f: number): Float64Arra
   const ev = elementValues(p);
   const ws = new Workspace(net);
   solveAt(net, ev, 2 * Math.PI * f, ws);
-  const { vRe, vIm, yRe, yIm } = ws;
+  const { vRe, vIm, uRe, uIm, yRe, yIm } = ws;
   const jx = new Float64Array(net.n);
   const jy = new Float64Array(net.n);
   const jxIm = new Float64Array(net.n);
@@ -437,8 +473,7 @@ export function currentMap(s: Structure, p: ModelParams, f: number): Float64Arra
   // Accumulate half of each branch current onto both end nodes, per direction.
   const { nx, ny, index } = net;
   const addBranch = (a: number, b: number, c: number, vertical: boolean) => {
-    const dr = vRe[a] - vRe[b];
-    const di = vIm[a] - vIm[b];
+    const [dr, di] = branchDrop(ws, a, b);
     const ir = yRe[c] * dr - yIm[c] * di;
     const ii = yRe[c] * di + yIm[c] * dr;
     const tr = vertical ? jy : jx;
@@ -458,8 +493,8 @@ export function currentMap(s: Structure, p: ModelParams, f: number): Float64Arra
   for (let x = 0; x < nx; x++) {
     const t = net.topNode[x];
     const tc = net.topClass[x];
-    const dr = 1 - vRe[t];
-    const di = -vIm[t];
+    const dr = uRe[t];
+    const di = uIm[t];
     jy[t] += (yRe[tc] * dr - yIm[tc] * di) / 2;
     jyIm[t] += (yRe[tc] * di + yIm[tc] * dr) / 2;
     const b = net.botNode[x];
