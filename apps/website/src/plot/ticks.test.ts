@@ -30,3 +30,16 @@ describe("ticks", () => {
     expect(formatTick(2.5, 2.5)).toBe("2.5");
   });
 });
+
+test("ticks terminate when minor spacing is below floating point resolution", () => {
+  const ticks = linearTicks(1e16, 1e16 + 4, 1);
+  expect(ticks.major.length).toBeGreaterThan(0);
+  expect(ticks.major.length).toBeLessThan(10);
+  expect(new Set(ticks.major).size).toBe(ticks.major.length);
+  expect(ticks.minor.length).toBeLessThan(30);
+});
+
+test("invalid tick ranges return no ticks", () => {
+  expect(linearTicks(0, 1, 0)).toEqual({ major: [], minor: [] });
+  expect(logTicks(0, 1)).toEqual({ major: [], minor: [] });
+});

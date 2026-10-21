@@ -23,7 +23,7 @@ export interface GrainOptions {
   grain: number;
   /** Draw one-voxel GB lines between grains. */
   gbLines: boolean;
-  /** Fraction of non-GB cells turned into voids [0, 1). */
+  /** Target void fraction of the entire drawn grid [0, 1). */
   voidFraction: number;
   /** Void clusters are grown from seeds; larger values give larger pores. */
   voidCluster: number;

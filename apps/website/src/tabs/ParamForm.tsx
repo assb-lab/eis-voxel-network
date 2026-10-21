@@ -26,6 +26,11 @@ export function NumInput({
     setBad(false);
   }, [value]);
   const commit = () => {
+    // Display rounding must not change a stored value on an untouched blur.
+    if (text === fmtNum(value)) {
+      setBad(false);
+      return;
+    }
     const v = parseNum(text);
     if (v === null) {
       setBad(true);
@@ -208,7 +213,10 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
             disabled={busy}
             onChange={(e) =>
               updateTab(tab.id, {
-                cellsPerParticle: Math.max(1, Math.round(Number(e.target.value) || 1)),
+                cellsPerParticle: Math.min(
+                  20,
+                  Math.max(1, Math.round(Number(e.target.value) || 1)),
+                ),
               })
             }
             style={{ width: 52 }}

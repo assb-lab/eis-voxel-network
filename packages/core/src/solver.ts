@@ -369,6 +369,36 @@ export function simulate(s: Structure, p: ModelParams, freq: ArrayLike<number>):
   return totalImpedance(buildNetwork(s, p), p, freq);
 }
 
+/** Whether a resistive path joins the electrodes with all capacitors open. */
+export function hasDcPath(net: Network, p: ModelParams, idealGb = false): boolean {
+  const ev = elementValues(p, idealGb);
+  const parent = Int32Array.from({ length: net.n + 2 }, (_, i) => i);
+  const root = (node: number): number => {
+    while (parent[node] !== node) {
+      parent[node] = parent[parent[node]];
+      node = parent[node];
+    }
+    return node;
+  };
+  const join = (a: number, b: number, c: number) => {
+    const counts = net.classes[c];
+    if (
+      counts.some(
+        (count, kind) =>
+          count > 0 && (!Number.isFinite(ev.r[kind]) || (idealGb && kind === K_GB_ALONG)),
+      )
+    )
+      return;
+    parent[root(a)] = root(b);
+  };
+  for (let i = 0; i < net.linkA.length; i++) join(net.linkA[i], net.linkB[i], net.linkClass[i]);
+  for (let x = 0; x < net.nx; x++) {
+    join(net.n, net.topNode[x], net.topClass[x]);
+    join(net.n + 1, net.botNode[x], net.botClass[x]);
+  }
+  return root(net.n) === root(net.n + 1);
+}
+
 /**
  * Local current density magnitude at each cell (normalised to the maximum),
  * e.g. to visualise percolation paths as in Eckhardt et al. 2021, Fig. 3c/d.

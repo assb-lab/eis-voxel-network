@@ -10,7 +10,7 @@ import { ModelEditor } from "../editor/ModelEditor.tsx";
 import { useT } from "../i18n/index.ts";
 import { EisFigures, type EisFigureData } from "../plot/EisFigures.tsx";
 import { formatSi } from "../plot/ticks.ts";
-import { tabTitle, updateTab, type PressureTab } from "../state/project.ts";
+import { sameFitInputs, tabTitle, updateTab, type PressureTab } from "../state/project.ts";
 import type { SimulateResult } from "../worker/compute.ts";
 import { fitAsync, simulateAsync } from "../worker/client.ts";
 import { DataFitPanel } from "./DataFitPanel.tsx";
@@ -60,7 +60,10 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
         })
         .catch((e: Error) => id === reqRef.current && setSimError(e.message));
     }, 120);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      reqRef.current++;
+    };
     // params is captured through paramsKey.
   }, [tab.structure, paramsKey, freq, tab.data, tab.drtLambda, showCurrent, currentF]);
 
@@ -86,6 +89,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     job.promise
       .then(({ result, metrics }) => {
         updateTab(tab.id, (cur) => {
+          if (!sameFitInputs(cur, tab)) return {};
           const specs = { ...cur.specs };
           for (const k of Object.keys(result.values) as (keyof typeof specs)[])
             specs[k] = { ...specs[k], value: result.values[k] };

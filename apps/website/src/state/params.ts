@@ -164,6 +164,8 @@ export function fmtNum(v: number, digits = 4): string {
 }
 
 export function parseNum(s: string): number | null {
-  const v = Number(s.trim().replace(",", ".").replace("−", "-"));
+  const text = s.trim().replace(",", ".").replace("−", "-");
+  if (!text) return null;
+  const v = Number(text);
   return Number.isFinite(v) ? v : null;
 }

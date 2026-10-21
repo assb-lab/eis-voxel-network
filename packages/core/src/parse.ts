@@ -16,9 +16,25 @@ const NEG = /^-|−|minus|-\s*im|-\s*z''|-z"/i;
 
 function splitLine(line: string): string[] {
   const t = line.trim();
-  if (t.includes("\t")) return t.split("\t").map((s) => s.trim());
-  if (t.includes(";")) return t.split(";").map((s) => s.trim());
-  if (t.includes(",")) return t.split(",").map((s) => s.trim());
+  const separator = t.includes("\t") ? "\t" : t.includes(";") ? ";" : t.includes(",") ? "," : null;
+  if (separator) {
+    const cells: string[] = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < t.length; i++) {
+      if (t[i] === '"' && (quoted || cell.trim() === "")) {
+        if (quoted && t[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else quoted = !quoted;
+      } else if (t[i] === separator && !quoted) {
+        cells.push(cell.trim());
+        cell = "";
+      } else cell += t[i];
+    }
+    cells.push(cell.trim());
+    return cells;
+  }
   return t.split(/\s+/);
 }
 
@@ -78,6 +94,7 @@ export function parseImpedance(text: string): ParsedImpedance {
   for (let i = firstData; i < lines.length; i++) {
     const cells = splitLine(lines[i]);
     if (cells.length <= Math.max(cf, cr, ci)) continue;
+    if (![cf, cr, ci].every((c) => isNumeric(cells[c]))) continue;
     const f = Number(cells[cf]);
     const r = Number(cells[cr]);
     const m = Number(cells[ci]);
