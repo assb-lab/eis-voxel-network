@@ -51,15 +51,18 @@ export interface Identifiability {
 export interface LinearizedCovariance {
   /** Covariance of the optimiser variables (pseudo-inverse of JᵀJ, not yet scaled by χ²). */
   cov: number[][];
-  /** Unit null directions in the optimiser variables. */
+  /** Orthonormal null directions in column-normalized coordinates z = scale * x. */
   nulls: number[][];
+  /** Column norms, with 1 for a column having zero sensitivity. */
+  scale: number[];
+  rank: number;
   diagnostics: Identifiability;
 }
 
 /** Singular values below this fraction of the largest are treated as zero. */
 const NULL_TOL = 1e-4;
-/** A parameter takes part in a null direction when its component exceeds this. */
-const INVOLVED = 0.1;
+/** Relative projection tolerance, allowing numerical finite-difference noise. */
+const PROJECTION_TOL = 1e-4;
 
 /**
  * Pseudo-inverse covariance and null space of JᵀJ. The columns are scaled to
@@ -86,9 +89,7 @@ export function linearizedCovariance(
     // Parameters with no sensitivity at all form their own null directions below.
     if (u.every((c, j) => !live[j] || Math.abs(c) < 1e-12)) return;
     if (sv < NULL_TOL) {
-      const raw = u.map((c, j) => (live[j] ? c / scale[j] : 0));
-      const norm = Math.hypot(...raw) || 1;
-      nulls.push(raw.map((c) => c / norm));
+      nulls.push(u);
       smallest = 0;
       return;
     }
@@ -103,20 +104,38 @@ export function linearizedCovariance(
       smallest = 0;
     }
   });
-  // A k-dimensional null space mixes its directions, so merge overlapping sets.
+  // The null projector is independent of the basis chosen by the eigensolver.
+  // Its diagonal identifies affected parameters; its off-diagonal entries link
+  // coupled parameters without depending on their units or column sensitivity.
+  const projector = keys.map((_, a) =>
+    keys.map((__, b) => nulls.reduce((sum, v) => sum + v[a] * v[b], 0)),
+  );
+  const affected = keys.map((_, j) => Math.sqrt(projector[j][j]) > PROJECTION_TOL);
   const degenerate: ParamKey[][] = [];
-  for (const v of nulls) {
-    let set = keys.filter((_, j) => Math.abs(v[j]) > INVOLVED);
-    for (let i = degenerate.length - 1; i >= 0; i--)
-      if (degenerate[i].some((k) => set.includes(k))) {
-        set = keys.filter((k) => set.includes(k) || degenerate[i].includes(k));
-        degenerate.splice(i, 1);
-      }
-    degenerate.push(set);
-  }
+  const seen = new Set<number>();
+  keys.forEach((_, start) => {
+    if (!affected[start] || seen.has(start)) return;
+    const group = [start];
+    seen.add(start);
+    for (let i = 0; i < group.length; i++)
+      keys.forEach((__, j) => {
+        const a = group[i];
+        if (
+          affected[j] &&
+          !seen.has(j) &&
+          Math.abs(projector[a][j]) > PROJECTION_TOL * Math.sqrt(projector[a][a] * projector[j][j])
+        ) {
+          group.push(j);
+          seen.add(j);
+        }
+      });
+    degenerate.push(keys.filter((__, j) => group.includes(j)));
+  });
   return {
     cov,
     nulls,
+    scale: scale.map((s) => s || 1),
+    rank: p - nulls.length,
     diagnostics: { condition: smallest > 0 ? 1 / smallest : Infinity, degenerate },
   };
 }
@@ -126,13 +145,17 @@ export function linearizedCovariance(
  * the combination is not identifiable (it has a component along a null direction).
  */
 export function combinationVariance(lc: LinearizedCovariance, g: readonly number[]): number {
-  const gn = Math.hypot(...g);
+  // gᵀx = (g / scale)ᵀz. Test in the same coordinates as the null basis.
+  const h = g.map((v, j) => v / lc.scale[j]);
+  const gn = Math.hypot(...h);
   if (!(gn > 0)) return 0;
+  let projection2 = 0;
   for (const v of lc.nulls) {
     let dot = 0;
-    for (let j = 0; j < g.length; j++) dot += g[j] * v[j];
-    if (Math.abs(dot) > INVOLVED * gn) return NaN;
+    for (let j = 0; j < h.length; j++) dot += h[j] * v[j];
+    projection2 += dot * dot;
   }
+  if (Math.sqrt(projection2) > PROJECTION_TOL * gn) return NaN;
   let s = 0;
   for (let a = 0; a < g.length; a++)
     for (let b = 0; b < g.length; b++) s += g[a] * lc.cov[a][b] * g[b];

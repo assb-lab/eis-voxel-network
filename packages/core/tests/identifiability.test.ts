@@ -5,6 +5,7 @@ import {
   PARAM_KEYS,
   areaSpecificGb,
   fitImpedance,
+  filled,
   gaussian,
   generateGrains,
   logFrequencies,
@@ -16,6 +17,7 @@ import {
   type ParamSpecs,
 } from "../src/index.ts";
 import { symmetricEigen } from "../src/linalg.ts";
+import { combinationVariance, linearizedCovariance } from "../src/identifiability.ts";
 
 const truth = {
   sigmaBulk: 0.046,
@@ -116,6 +118,92 @@ describe("structural degeneracies", () => {
 });
 
 describe("fit identifiability", () => {
+  test.each([1, 100, 1e6])("rank-one uncertainty is independent of column scale (%s)", (a) => {
+    const lc = linearizedCovariance(
+      [
+        [1, a],
+        [a, a * a],
+      ],
+      ["sigmaGb", "epsGb"],
+    );
+    expect(lc.diagnostics.degenerate).toEqual([["sigmaGb", "epsGb"]]);
+    expect(combinationVariance(lc, [1, 0])).toBeNaN();
+    expect(combinationVariance(lc, [0, 1])).toBeNaN();
+    expect(combinationVariance(lc, [1, a])).toBeCloseTo(1, 10);
+  });
+
+  test("independent null spaces keep their groups under different units", () => {
+    const lc = linearizedCovariance(
+      [
+        [1, 100, 0, 0],
+        [100, 10000, 0, 0],
+        [0, 0, 9, 0],
+        [0, 0, 0, 0],
+      ],
+      ["sigmaGb", "epsGb", "sigmaBulk", "epsVoid"],
+    );
+    expect(lc.diagnostics.degenerate).toEqual([["sigmaGb", "epsGb"], ["epsVoid"]]);
+    expect(combinationVariance(lc, [0, 0, 1, 0])).toBeCloseTo(1 / 9, 12);
+    expect(combinationVariance(lc, [0, 0, 0, 1])).toBeNaN();
+  });
+
+  test("estimability does not depend on the basis of a multidimensional null space", () => {
+    const lc = linearizedCovariance(
+      [
+        [1, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      ["sigmaBulk", "rs", "epsVoid"],
+    );
+    const rotated = {
+      ...lc,
+      nulls: [
+        [0, Math.SQRT1_2, Math.SQRT1_2],
+        [0, -Math.SQRT1_2, Math.SQRT1_2],
+      ],
+    };
+    for (const c of [lc, rotated]) {
+      expect(c.rank).toBe(1);
+      expect(combinationVariance(c, [1, 0, 0])).toBe(1);
+      expect(combinationVariance(c, [0, 1, 0])).toBeNaN();
+      expect(combinationVariance(c, [0, 1, -1])).toBeNaN();
+    }
+  });
+
+  test("a low-frequency Rs/bulk tradeoff leaves both parameters undetermined", () => {
+    const v = { ...truth, sigmaBulk: 0.05, epsBulk: 100, area: 1e-4, thickness: 5e-4, rs: 10 };
+    const o = { ...opts, autoGb: false, useCpe: false };
+    const s = filled(3, 3);
+    const freq = [0.001, 0.01, 0.1, 1];
+    const z = simulate(s, toModelParams(v, o), freq);
+    const res = fitImpedance(
+      s,
+      specsFrom(v, ["sigmaBulk", "rs"]),
+      o,
+      {
+        freq,
+        re: Array.from(z.re, (r, i) => r + (i % 2 ? -0.001 : 0.001)),
+        im: z.im,
+      },
+      { ...settings, weighting: "unit" },
+    );
+    expect(res.identifiability!.condition).toBe(Infinity);
+    expect(res.identifiability!.degenerate).toEqual([["sigmaBulk", "rs"]]);
+    expect(res.stdErr.sigmaBulk).toBeNaN();
+    expect(res.stdErr.rs).toBeNaN();
+    const predicted = simulate(s, toModelParams(res.values, o), freq);
+    const cost = freq.reduce(
+      (sum, _, i) =>
+        sum +
+        (predicted.re[i] - (z.re[i] + (i % 2 ? -0.001 : 0.001))) ** 2 +
+        (predicted.im[i] - z.im[i]) ** 2,
+      0,
+    );
+    // Eight residuals minus one identifiable direction, rather than two free variables.
+    expect(res.chi2).toBeCloseTo(cost / 7, 15);
+  });
+
   test("a well-posed fit reports no degeneracy and finite errors", () => {
     const keys: ParamKey[] = ["sigmaBulk", "epsBulk", "sigmaGb", "epsGb", "cpeQ", "cpeN"];
     const res = fitImpedance(structure, specsFrom(truth, keys), opts, data, settings);

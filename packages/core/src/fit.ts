@@ -229,7 +229,7 @@ export function fitImpedance(
   let r = residuals(x);
   if (!r) throw new Error("Model evaluation failed for the initial parameters.");
   let cost = sumSq(r);
-  const dof = Math.max(1, 2 * m - free.length);
+  let dof = Math.max(1, 2 * m - free.length);
   const p = free.length;
   let lambda = 1e-2;
   let iterations = 0;
@@ -351,6 +351,8 @@ export function fitImpedance(
     );
     const lc = linearizedCovariance(JtJ, free);
     identifiability = lc.diagnostics;
+    // Only locally identifiable directions consume residual degrees of freedom.
+    dof = Math.max(1, 2 * m - lc.rank);
     const s2 = cost / dof;
     free.forEach((k, j) => {
       const sx = Math.sqrt(
