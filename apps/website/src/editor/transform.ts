@@ -1,26 +1,6 @@
-/**
- * Placement of the underlay image on the grid: the cropped part of the image
- * (normalised source rectangle) fills the grid, then it is scaled per axis,
- * rotated about the grid centre and shifted (offsets as fractions of the grid).
- */
-export interface ImageTransform {
-  crop: { x: number; y: number; w: number; h: number };
-  scaleX: number;
-  scaleY: number;
-  /** Degrees, clockwise. */
-  rotation: number;
-  offsetX: number;
-  offsetY: number;
-}
+import { IDENTITY, type ImageTransform } from "@eis/project";
 
-export const IDENTITY: ImageTransform = {
-  crop: { x: 0, y: 0, w: 1, h: 1 },
-  scaleX: 1,
-  scaleY: 1,
-  rotation: 0,
-  offsetX: 0,
-  offsetY: 0,
-};
+export { IDENTITY, validTransform, type ImageTransform } from "@eis/project";
 
 /** Keep an editable crop inside the image, including at its right/bottom edge. */
 export function boundedCrop(crop: ImageTransform["crop"]): ImageTransform["crop"] {
@@ -32,25 +12,6 @@ export function boundedCrop(crop: ImageTransform["crop"]): ImageTransform["crop"
     w: Math.min(1 - x, Math.max(0.01, crop.w)),
     h: Math.min(1 - y, Math.max(0.01, crop.h)),
   };
-}
-
-export function validTransform(t: unknown): t is ImageTransform {
-  if (!t || typeof t !== "object") return false;
-  const v = t as ImageTransform;
-  const c = v.crop;
-  const nums = [v.scaleX, v.scaleY, v.rotation, v.offsetX, v.offsetY];
-  return (
-    !!c &&
-    [c.x, c.y, c.w, c.h, ...nums].every(Number.isFinite) &&
-    c.x >= 0 &&
-    c.y >= 0 &&
-    c.w > 0 &&
-    c.h > 0 &&
-    c.x + c.w <= 1 + 1e-9 &&
-    c.y + c.h <= 1 + 1e-9 &&
-    v.scaleX > 0 &&
-    v.scaleY > 0
-  );
 }
 
 /** Draw the transformed image into the rectangle (x, y, w, h), clipped to it. */

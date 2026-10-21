@@ -1,0 +1,24 @@
+{
+  "name": "@eis/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command-line interface for EIS Voxel Network projects: inspect, simulate, fit, shared fit, DRT, representative-volume check and parameter sweeps.",
+  "bin": {
+    "eis-voxel": "./dist/eis-voxel.mjs"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "vp pack",
+    "test": "vp test",
+    "check": "vp check"
+  },
+  "dependencies": {
+    "@eis/core": "workspace:*",
+    "@eis/project": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.5",
+    "typescript": "^7.0.2",
+    "vite-plus": "catalog:"
+  }
+}

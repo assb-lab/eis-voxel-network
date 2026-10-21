@@ -213,6 +213,28 @@ freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm
 - パラメータは SI 単位で保存
 - v1（過程なし）のファイルは読込時に「1st 加圧」1 つへ自動移行します
 
+## CLI（コマンドライン）
+
+ブラウザを開かずに、保存したプロジェクト（`.eisvoxel.json`）を計算できます。スクリプトや AI エージェント向けです。Web アプリと同じ計算エンジンとプロジェクト形式を使うので、同じタブなら同じスペクトル・フィット結果になります。
+
+```bash
+vp run @eis/cli#build
+node packages/cli/dist/eis-voxel.mjs --help
+node packages/cli/dist/eis-voxel.mjs inspect project.eisvoxel.json
+node packages/cli/dist/eis-voxel.mjs simulate project.eisvoxel.json --tab 2 -o eis.csv
+node packages/cli/dist/eis-voxel.mjs fit project.eisvoxel.json --tab 150MPa --write fitted.eisvoxel.json
+node packages/cli/dist/eis-voxel.mjs fit-global project.eisvoxel.json > shared.json
+node packages/cli/dist/eis-voxel.mjs sweep project.eisvoxel.json --param sigmaGb --min 1e-8 --max 1e-4 --steps 50
+```
+
+- コマンドは `inspect`、`simulate`、`drt`、`fit`、`fit-global`、`rve`、`sweep` です
+- 結果は stdout に JSON / CSV で出し、メッセージは stderr に出します
+- 単位は SI です
+- 入力ファイルは変更しません
+- 終了コードは 0（成功）、1（入力・計算エラー）、2（使い方の誤り）です
+
+入出力の詳細とスキーマは [docs/cli.md](docs/cli.md) にあります。
+
 ## 開発
 
 [Vite+](https://viteplus.dev/)（`vp`）と pnpm を使います。
@@ -227,6 +249,8 @@ vp run build      # 単一 HTML → apps/website/dist/index.html
 
 - `apps/website` — React UI（`vite-plugin-singlefile` で JS/CSS/Worker をインライン化）
 - `packages/core` — ソルバ、フィット、DRT、パーサ、プリセット（UI 非依存、テストあり）
+- `packages/project` — プロジェクトの型・作成・保存形式・検証（Web アプリと CLI で共有）
+- `packages/cli` — コマンドライン（`vp pack` で単一ファイル `dist/eis-voxel.mjs` にまとめる）
 
 CI（GitHub Actions）は使いません。チェックはローカルの git hooks（Vite+）で行います。
 
@@ -285,6 +309,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
 
 **Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It applies with auto k×k boundaries, ny divisible by k, no legacy GB voxels and no gap columns on either electrode (an all-contact mask is fine). It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface. When an edit rules it out, the setting is kept, the reason is shown and it applies again once the conditions return; the summary CSV records whether it was applied. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation starts from the current k, shows the resulting d = D_p/g and sets k to g while keeping D_p; Undo/Redo restores k with the structure unless k was changed by hand since. Old projects are not inferred or rewritten.
+
+**Command line.** `eis-voxel` (build with `vp run @eis/cli#build`, then `node packages/cli/dist/eis-voxel.mjs`) runs `inspect`, `simulate`, `drt`, `fit`, `fit-global`, `rve` and `sweep` on a saved project, for scripts and AI agents. It shares the engine and project model with the app, so a tab gives the same results; results go to stdout as JSON or CSV in SI units, messages to stderr, and the input is never modified. See [docs/cli.md](docs/cli.md).
 
 **Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 
