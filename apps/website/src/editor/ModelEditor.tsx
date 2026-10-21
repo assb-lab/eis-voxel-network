@@ -38,17 +38,10 @@ import {
   paintBrush,
   type Face,
 } from "./tools.ts";
-import { IDENTITY, type ImageTransform } from "./transform.ts";
+import { IDENTITY } from "./transform.ts";
+import type { Underlay } from "@eis/project";
 
-export interface Underlay {
-  src: string;
-  name: string;
-  opacity: number;
-  visible: boolean;
-  front: boolean;
-  /** Crop / scale / rotation / offset; identity when absent. */
-  transform?: ImageTransform;
-}
+export type { Underlay } from "@eis/project";
 
 export interface ModelEditorProps {
   endCorrection?: boolean;

@@ -2,9 +2,7 @@ import {
   areaSpecificGb,
   contactFraction,
   inContact,
-  logFrequencies,
   specValues,
-  toModelParams,
   type ParamKey,
   type DrtMode,
 } from "@eis/core";
@@ -22,6 +20,8 @@ import { DrtSwitch, useDrtMode } from "../plot/DrtSwitch.tsx";
 import { GB_AREAL, META_BY_KEY, fmtNum } from "../state/params.ts";
 import {
   effectiveEndCorrection,
+  tabFrequencies,
+  tabModelParams,
   setActive,
   tabTitle,
   tabsOf,
@@ -34,7 +34,6 @@ import { GlobalFitPanel } from "./GlobalFitPanel.tsx";
 import type { SimulateResult } from "../worker/compute.ts";
 import { simulateAsync } from "../worker/client.ts";
 
-const DEFAULT_FREQ = Array.from(logFrequencies(1e7, 0.1, 8));
 const SHAPES: MarkerShape[] = ["circle", "square", "triangle", "diamond"];
 
 interface Row {
@@ -69,11 +68,8 @@ function useSummary(
       tabs.map((t) =>
         simulateAsync({
           structure: t.structure,
-          params: toModelParams(specValues(t.specs), {
-            ...t,
-            endCorrection: effectiveEndCorrection(t),
-          }),
-          freq: t.data?.freq ?? DEFAULT_FREQ,
+          params: tabModelParams(t),
+          freq: tabFrequencies(t),
           measured: t.data,
           lambda: t.drtLambda,
           currentAt: null,

@@ -2,7 +2,6 @@ import {
   PARAM_KEYS,
   type GlobalFitProgress,
   type GlobalFitResult,
-  type GlobalFitTab,
   type ParamKey,
   type ParamMode,
   type ParamSpecs,
@@ -12,53 +11,24 @@ import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { GB_AREAL, META_BY_KEY, PARAM_META, fmtNum } from "../state/params.ts";
 import {
-  effectiveEndCorrection,
+  defaultModes,
   getProject,
+  globalTab,
+  individualSsr,
   sameFitInputs,
   tabTitle,
   updateTab,
+  type GlobalMode,
   type PressureTab,
   type Project,
 } from "../state/project.ts";
+
+// The defaults and the tab mapping are shared with the CLI (@eis/project).
+export { defaultModes, globalTab, individualSsr };
 import { processName } from "../tabs/TabBar.tsx";
 import { globalFitAsync } from "../worker/client.ts";
 
-type Mode = ParamMode | "fixed";
-
-/** Material constants shared, electrode terms per tab, everything else fixed. */
-export function defaultModes(useCpe: boolean): Record<ParamKey, Mode> {
-  const m = {} as Record<ParamKey, Mode>;
-  for (const k of PARAM_KEYS) m[k] = "fixed";
-  for (const k of ["sigmaBulk", "epsBulk", "sigmaGb", "epsGb"] as const) m[k] = "shared";
-  m.rs = "individual";
-  if (useCpe) m.cpeQ = m.cpeN = "individual";
-  return m;
-}
-
-/** What the fit sees of a pressure tab. */
-export function globalTab(tab: PressureTab): GlobalFitTab {
-  return {
-    structure: tab.structure,
-    specs: tab.specs,
-    opts: {
-      cellsPerParticle: tab.cellsPerParticle,
-      autoGb: tab.autoGb,
-      useCpe: tab.useCpe,
-      electrodes: tab.electrodes,
-      endCorrection: effectiveEndCorrection(tab),
-    },
-    data: tab.data!,
-    settings: { ...tab.fit },
-  };
-}
-
-/** Weighted SSR of a tab's own fit, recovered from its χ² (approximate: rank ≈ fitted parameters). */
-export function individualSsr(tab: PressureTab): number | null {
-  const r = tab.result;
-  if (!r) return null;
-  const p = Object.keys(r.stdErr).length;
-  return r.chi2 * Math.max(1, 2 * r.points - p);
-}
+type Mode = GlobalMode;
 
 interface Done {
   result: GlobalFitResult;

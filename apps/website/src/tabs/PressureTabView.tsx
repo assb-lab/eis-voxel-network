@@ -1,5 +1,4 @@
 import {
-  logFrequencies,
   specValues,
   toModelParams,
   resizeContacts,
@@ -13,7 +12,9 @@ import { EisFigures, type EisFigureData } from "../plot/EisFigures.tsx";
 import { useDrtMode } from "../plot/DrtSwitch.tsx";
 import { formatSi } from "../plot/ticks.ts";
 import {
+  tabFrequencies,
   effectiveEndCorrection,
+  tabModelOptions,
   sameFitInputs,
   tabTitle,
   updateTab,
@@ -24,8 +25,6 @@ import { fitAsync, simulateAsync } from "../worker/client.ts";
 import { DataFitPanel } from "./DataFitPanel.tsx";
 import { NumInput, ParamForm } from "./ParamForm.tsx";
 import { ElectrodePanel } from "./ElectrodePanel.tsx";
-
-const DEFAULT_FREQ = Array.from(logFrequencies(1e7, 0.1, 8));
 
 function fileStem(tab: PressureTab): string {
   return tabTitle(tab).replace(/[^\w.-]+/g, "_");
@@ -46,16 +45,11 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
 
   // Parameters for display: live fit progress overrides the stored values.
   const values = progress?.values ?? specValues(tab.specs);
-  const opts = {
-    cellsPerParticle: tab.cellsPerParticle,
-    autoGb: tab.autoGb,
-    useCpe: tab.useCpe,
-    electrodes: tab.electrodes,
-    endCorrection: effectiveEndCorrection(tab),
-  };
+  // Same mapping as the CLI (@eis/project), so both compute under the same conditions.
+  const opts = tabModelOptions(tab);
   const params = toModelParams(values, opts);
   const paramsKey = JSON.stringify(params);
-  const freq = tab.data?.freq ?? DEFAULT_FREQ;
+  const freq = useMemo(() => tabFrequencies(tab), [tab.data]);
 
   useEffect(() => {
     const id = ++reqRef.current;
