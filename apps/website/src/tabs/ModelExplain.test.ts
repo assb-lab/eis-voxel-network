@@ -41,6 +41,7 @@ test("contacts, legacy voxels and a ruled-out end correction are reported", () =
   tab.structure = { ...tab.structure, cells: Uint8Array.from(tab.structure.cells) };
   tab.structure.cells[0] = 1; // a legacy GB voxel
   tab.endCorrection = true;
+  tab.autoGb = true; // so the legacy voxel is the first reason
   const html = renderToStaticMarkup(createElement(ModelExplain, { tab, onClose: () => {} }));
   expect(html).toContain(
     "explain.contactSide{&quot;side&quot;:&quot;contact.top&quot;,&quot;rate&quot;:&quot;50.0&quot;",
