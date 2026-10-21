@@ -120,6 +120,7 @@ export function ModelEditor(props: ModelEditorProps) {
   const { structure, onChange, underlay } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(480);
   const [tool, setTool] = useState<Tool>("pen");
   const [paint, setPaint] = useState<number>(VOID);
@@ -153,7 +154,7 @@ export function ModelEditor(props: ModelEditorProps) {
   const past = useRef<{ s: Structure; k?: number }[]>([]);
   const future = useRef<{ s: Structure; k?: number }[]>([]);
   const [, bump] = useState(0);
-  const [expanded, setExpanded] = useExpanded();
+  const [expanded, setExpanded] = useExpanded(cardRef);
   /** Height left for the canvas in the expanded view (the card fills the window). */
   const [roomHeight, setRoomHeight] = useState(0);
 
@@ -319,6 +320,8 @@ export function ModelEditor(props: ModelEditorProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const modal = target?.closest('[aria-modal="true"]');
+      if (modal && modal !== cardRef.current) return;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "z") {
@@ -519,7 +522,14 @@ export function ModelEditor(props: ModelEditorProps) {
   return (
     <>
       {expanded && <ExpandBackdrop onClose={() => setExpanded(false)} />}
-      <section className={`card model-card ${expanded ? "expanded" : ""}`}>
+      <section
+        ref={cardRef}
+        className={`card model-card ${expanded ? "expanded" : ""}`}
+        role={expanded ? "dialog" : undefined}
+        aria-modal={expanded || undefined}
+        aria-label={expanded ? t("model.title") : undefined}
+        tabIndex={expanded ? -1 : undefined}
+      >
         <h2>
           {t("model.title")}
           <span className="spacer" />

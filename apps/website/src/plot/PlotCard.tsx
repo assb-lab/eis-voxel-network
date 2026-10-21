@@ -1,4 +1,4 @@
-import { useRef, type ReactNode, type Ref } from "react";
+import { useId, useRef, type ReactNode, type Ref } from "react";
 import { useT } from "../i18n/index.ts";
 import { ExpandBackdrop, ExpandButton, useExpanded } from "../lib/expand.tsx";
 import { downloadText, exportPng, exportSvg } from "./export.ts";
@@ -23,12 +23,21 @@ export function PlotCard({
 }) {
   const t = useT();
   const ref = useRef<SVGSVGElement>(null);
-  const [expanded, setExpanded] = useExpanded();
+  const card = useRef<HTMLElement>(null);
+  const headingId = useId();
+  const [expanded, setExpanded] = useExpanded(card);
   return (
     <>
       {expanded && <ExpandBackdrop onClose={() => setExpanded(false)} />}
-      <section className={`card plot-card ${className ?? ""} ${expanded ? "expanded" : ""}`}>
-        <h2>
+      <section
+        ref={card}
+        className={`card plot-card ${className ?? ""} ${expanded ? "expanded" : ""}`}
+        role={expanded ? "dialog" : undefined}
+        aria-modal={expanded || undefined}
+        aria-labelledby={expanded ? headingId : undefined}
+        tabIndex={expanded ? -1 : undefined}
+      >
+        <h2 id={headingId}>
           {title}
           <span className="spacer" />
           {controls}
