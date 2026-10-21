@@ -237,7 +237,7 @@ export const en = {
   "explain.endOff":
     "End correction off: each copy keeps its finite ends (N−1 boundaries for N grains).",
   "explain.endBlocked":
-    "End correction is set but does not apply to this structure (it needs automatic k×k boundaries, Ny a multiple of k, no legacy GB voxels and full electrode contact).",
+    "End correction is set but does not apply here: {reason}. It needs automatic k×k boundaries, Ny a multiple of k, no legacy GB voxels and no gap columns at the electrodes.",
   "explain.contactSide": "{side}: {rate}% in contact, δ_gap = {gap}, ε_gap = {eps}.",
   "explain.fullContact": "Both electrodes are in full contact.",
   "explain.contactNote":

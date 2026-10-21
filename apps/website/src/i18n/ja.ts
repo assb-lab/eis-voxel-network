@@ -236,7 +236,7 @@ export const ja: Record<MessageKey, string> = {
     "端面補正オン: 各 Bulk 端面に半分の粒界（δ/2）を加え、どの段も無限に積んだときと同じ N 枚の粒界を持つようにします。",
   "explain.endOff": "端面補正オフ: 各段は有限の端面のままです（N 粒子で粒界は N−1 枚）。",
   "explain.endBlocked":
-    "端面補正は設定されていますが、この構造には適用されません（k×k の自動粒界、N_y が k の倍数、旧 GB セルなし、電極が全面接触であることが必要です）。",
+    "端面補正は設定されていますが、適用されていません（{reason}）。k×k の自動粒界、N_y が k の倍数、旧 GB セルがないこと、電極に非接触の列がないことが必要です。",
   "explain.contactSide": "{side}: 接触率 {rate}%、δ_gap = {gap}、ε_gap = {eps}。",
   "explain.fullContact": "上下の電極とも全面接触です。",
   "explain.contactNote":

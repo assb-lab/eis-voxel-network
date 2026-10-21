@@ -47,5 +47,7 @@ test("contacts, legacy voxels and a ruled-out end correction are reported", () =
   );
   expect(html).toContain("explain.el.gapTop");
   expect(html).toContain("explain.limitLegacy");
-  expect(html).toContain("explain.endBlocked");
+  expect(html).toContain(
+    "explain.endBlocked{&quot;reason&quot;:&quot;param.endBlocker.legacy&quot;}",
+  );
 });

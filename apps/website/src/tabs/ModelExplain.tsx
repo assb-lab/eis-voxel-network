@@ -1,4 +1,10 @@
-import { describeModel, specValues, toModelParams, type ModelDescription } from "@eis/core";
+import {
+  describeModel,
+  endCorrectionBlocker,
+  specValues,
+  toModelParams,
+  type ModelDescription,
+} from "@eis/core";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
@@ -144,7 +150,9 @@ export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () =
     m.endCorrection === "on"
       ? t("explain.endOn")
       : m.endCorrection === "blocked"
-        ? t("explain.endBlocked")
+        ? t("explain.endBlocked", {
+            reason: t(`param.endBlocker.${endCorrectionBlocker(tab.structure, tab) ?? "autoGb"}`),
+          })
         : t("explain.endOff");
   const grains =
     m.grainsAcross === null
