@@ -5,6 +5,7 @@ import logoUrl from "./assets/logo.svg";
 import { applyFigSize } from "./lib/figsize.ts";
 import { applyTheme, loadThemePref } from "./lib/theme.ts";
 import "./style.css";
+import { registerWebMcp } from "./webmcp/index.ts";
 
 applyTheme(loadThemePref());
 applyFigSize();
@@ -19,3 +20,7 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// AI agents can use the app through WebMCP where the browser supports it.
+const unregister = registerWebMcp();
+import.meta.hot?.dispose(unregister);

@@ -235,6 +235,19 @@ node packages/cli/dist/eis-voxel.mjs sweep project.eisvoxel.json --param sigmaGb
 
 入出力の詳細とスキーマは [docs/cli.md](docs/cli.md) にあります。
 
+## WebMCP（ブラウザ内の AI エージェント）
+
+[WebMCP](https://github.com/webmachinelearning/webmcp) に対応したブラウザでは、Web アプリが `document.modelContext` にツールを登録します。ブラウザ内の AI エージェントが、開いているプロジェクトを読み取ったり操作したりできます。サーバー不要で、単一の `index.html` でも動きます。
+
+- **読み取り:** `get_project_state`、`get_active_tab`、`get_impedance`、`get_fit_result`、`run_simulation`（パラメータを変えた試算で、プロジェクトは変わりません）
+- **変更:** `set_parameters`、`run_fit`、`update_voxels`、`undo_voxels`、`redo_voxels`
+  - 画面と同じ経路で処理します（入力の検証、フィット結果の無効化、モデルエディタの元に戻す）
+  - 削除する操作はありません
+- **対応していないブラウザ:** 何も登録せず、これまでどおり動きます
+- **Chrome で試す:** Chrome は origin trial（149 以降）です。ローカルでは `chrome://flags/#enable-webmcp-testing` を有効にします。公開ページでは、ホストのオリジン用のトークンを `WEBMCP_ORIGIN_TRIAL_TOKEN` に設定してビルドすると、ページに埋め込まれます
+
+詳細は [docs/webmcp.md](docs/webmcp.md) にあります。
+
 ## 開発
 
 [Vite+](https://viteplus.dev/)（`vp`）と pnpm を使います。
@@ -311,6 +324,8 @@ The 2D model assumes a strip uniform in depth; pressure labels select structures
 **Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It applies with auto k×k boundaries, ny divisible by k, no legacy GB voxels and no gap columns on either electrode (an all-contact mask is fine). It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface. When an edit rules it out, the setting is kept, the reason is shown and it applies again once the conditions return; the summary CSV records whether it was applied. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation starts from the current k, shows the resulting d = D_p/g and sets k to g while keeping D_p; Undo/Redo restores k with the structure unless k was changed by hand since. Old projects are not inferred or rewritten.
 
 **Command line.** `eis-voxel` (build with `vp run @eis/cli#build`, then `node packages/cli/dist/eis-voxel.mjs`) runs `inspect`, `simulate`, `drt`, `fit`, `fit-global`, `rve` and `sweep` on a saved project, for scripts and AI agents. It shares the engine and project model with the app, so a tab gives the same results; results go to stdout as JSON or CSV in SI units, messages to stderr, and the input is never modified. See [docs/cli.md](docs/cli.md).
+
+**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result` and `run_simulation` (what-if, no change), and `set_parameters`, `run_fit`, `update_voxels`, `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
 
 **Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 

@@ -1,0 +1,74 @@
+import { contactFraction, countCells, voxelSize } from "@eis/core";
+import {
+  SUMMARY,
+  effectiveEndCorrection,
+  tabModelParams,
+  type PressureTab,
+  type Project,
+} from "./project.ts";
+
+/*
+ * Machine-readable overview of a project, shared by the CLI (`inspect`) and
+ * the WebMCP tools so both describe a project the same way. SI units.
+ */
+
+export function summarizeTab(t: PressureTab, index: number) {
+  const params = tabModelParams(t);
+  return {
+    index: index + 1,
+    id: t.id,
+    process: t.processId,
+    pressureMPa: t.pressure,
+    label: t.label,
+    material: t.material,
+    grid: {
+      nx: t.structure.nx,
+      ny: t.structure.ny,
+      voxelSize: voxelSize(params),
+      cells: countCells(t.structure),
+    },
+    model: {
+      cellsPerParticle: t.cellsPerParticle,
+      autoGb: t.autoGb,
+      useCpe: t.useCpe,
+      endCorrection: { set: !!t.endCorrection, applied: effectiveEndCorrection(t) },
+      electrodes: t.electrodes
+        ? Object.fromEntries(
+            (["top", "bottom"] as const).map((s) => [
+              s,
+              {
+                contactFraction: contactFraction(t.electrodes![s]),
+                gap: t.electrodes![s].gap,
+                epsGap: t.electrodes![s].eps,
+                mask: t.electrodes![s].mask.join(""),
+              },
+            ]),
+          )
+        : null,
+    },
+    params: t.specs,
+    data: t.data
+      ? {
+          file: t.data.fileName,
+          points: t.data.freq.length,
+          fMin: Math.min(...t.data.freq),
+          fMax: Math.max(...t.data.freq),
+        }
+      : null,
+    fitSettings: t.fit,
+    drtLambda: t.drtLambda,
+    result: t.result
+      ? { chi2: t.result.chi2, converged: t.result.converged, at: t.result.at }
+      : null,
+  };
+}
+
+export function summarizeProject(p: Project) {
+  return {
+    name: p.name,
+    version: p.version,
+    active: p.active === SUMMARY ? null : p.active,
+    processes: p.processes,
+    tabs: p.tabs.map(summarizeTab),
+  };
+}
