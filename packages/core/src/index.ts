@@ -12,3 +12,4 @@ export * from "./presets.ts";
 export * from "./metrics.ts";
 export * from "./describe.ts";
 export * from "./rve.ts";
+export * from "./lm.ts";

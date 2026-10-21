@@ -1,19 +1,12 @@
-import { runFit, runSimulate, type FitRequest, type SimulateRequest } from "./compute.ts";
+import { TaskCache, runTask, type Task } from "./compute.ts";
 
-type Request = (SimulateRequest | FitRequest) & { id: number };
+const cache = new TaskCache();
 
-self.onmessage = (e: MessageEvent<Request>) => {
-  const req = e.data;
+self.onmessage = (e: MessageEvent<{ id: number; task: Task }>) => {
+  const { id, task } = e.data;
   try {
-    if (req.type === "simulate") {
-      self.postMessage({ id: req.id, type: "result", payload: runSimulate(req) });
-    } else {
-      const done = runFit(req, (p) =>
-        self.postMessage({ id: req.id, type: "progress", payload: p }),
-      );
-      self.postMessage({ id: req.id, type: "result", payload: done });
-    }
+    self.postMessage({ id, type: "result", payload: runTask(task, cache) });
   } catch (err) {
-    self.postMessage({ id: req.id, type: "error", payload: (err as Error).message });
+    self.postMessage({ id, type: "error", payload: (err as Error).message });
   }
 };

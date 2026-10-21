@@ -4,7 +4,7 @@ import {
   linearizedCovariance,
   type Identifiability,
 } from "./identifiability.ts";
-import { solveLinear, zeros } from "./linalg.ts";
+import { levenbergMarquardt, runLm, runLmAsync, type LmGenerator, type LmOutcome } from "./lm.ts";
 import type { ElectrodeContacts, ModelParams, Structure } from "./model.ts";
 import { buildNetwork, totalImpedance } from "./solver.ts";
 
@@ -150,17 +150,32 @@ export function selectRange(data: ImpedanceData, fMin: number, fMax: number): Im
 }
 
 /**
- * Complex non-linear least squares fit of the voxel network to impedance data
- * (Levenberg–Marquardt, bounded, forward-difference Jacobian).
+ * Everything a fit of one spectrum needs besides the optimiser: the free
+ * parameters and their scaled bounds, the selected data with residual weights,
+ * and conversions from optimiser variables to model parameters and residuals.
  */
-export function fitImpedance(
-  structure: Structure,
+export interface FitSetup {
+  free: ParamKey[];
+  /** Values of all parameters (fixed ones as given, degenerate ranges pinned). */
+  values: Record<ParamKey, number>;
+  opts: ModelOptions;
+  data: { freq: number[]; re: number[]; im: number[] };
+  lo: number[];
+  hi: number[];
+  x0: number[];
+  step: (x: number[], j: number) => number;
+  valuesOf: (x: number[]) => Record<ParamKey, number>;
+  paramsOf: (x: number[]) => ModelParams;
+  /** Weighted residuals of a model spectrum at `data.freq` (null if not finite). */
+  residualsOf: (z: { re: ArrayLike<number>; im: ArrayLike<number> }) => Float64Array | null;
+}
+
+export function prepareFit(
   specs: ParamSpecs,
   opts: ModelOptions,
   data: ImpedanceData,
   settings: FitSettings,
-  hooks: { onProgress?: (p: FitProgress) => void; shouldStop?: () => boolean } = {},
-): FitResult {
+): FitSetup {
   const d = selectRange(data, settings.fMin, settings.fMax);
   const m = d.freq.length;
   if (m < 3) throw new Error("At least three valid data points are required in the fit range.");
@@ -189,7 +204,6 @@ export function fitImpedance(
       (opts.useCpe || (k !== "cpeQ" && k !== "cpeN"))
     )
       values[k] = specs[k].min;
-  const net = buildNetwork(structure, opts);
 
   // Weights per residual component.
   const wRe = new Float64Array(m);
@@ -208,136 +222,76 @@ export function fitImpedance(
 
   const lo = free.map((k) => toX(k, specs[k].min));
   const hi = free.map((k) => toX(k, specs[k].max));
-  const clamp = (x: number[]) => x.map((v, j) => Math.min(hi[j], Math.max(lo[j], v)));
-
-  const residuals = (x: number[]): Float64Array | null => {
-    const v = { ...values };
-    free.forEach((k, j) => (v[k] = fromX(k, x[j])));
-    const z = totalImpedance(net, toModelParams(v, opts), d.freq);
-    const r = new Float64Array(2 * m);
-    for (let i = 0; i < m; i++) {
-      r[2 * i] = (z.re[i] - d.re[i]) * wRe[i];
-      r[2 * i + 1] = (z.im[i] - d.im[i]) * wIm[i];
-      if (!Number.isFinite(r[2 * i]) || !Number.isFinite(r[2 * i + 1])) return null;
-    }
-    return r;
-  };
-  const sumSq = (r: Float64Array) => r.reduce((s, v) => s + v * v, 0);
+  const x0 = free.map((k) => toX(k, specs[k].value));
+  const step = (x: number[], j: number) =>
+    LINEAR.has(free[j]) ? 1e-6 * Math.max(Math.abs(x[j]), (hi[j] - lo[j]) * 1e-3, 1e-9) : 1e-5;
   const valuesOf = (x: number[]) => {
     const v = { ...values };
     free.forEach((k, j) => (v[k] = fromX(k, x[j])));
     return v;
   };
-
-  let x = clamp(free.map((k) => toX(k, specs[k].value)));
-  let r = residuals(x);
-  if (!r) throw new Error("Model evaluation failed for the initial parameters.");
-  let cost = sumSq(r);
-  let dof = Math.max(1, 2 * m - free.length);
-  const p = free.length;
-  let lambda = 1e-2;
-  let iterations = 0;
-  let converged = p === 0;
-  let J: Float64Array[] = [];
-  // Consecutive iterations with negligible progress (e.g. creeping along a bound).
-  let stalled = 0;
-
-  /** Forward differences, or central ones (away from the bounds) when `central` is set. */
-  const jacobian = (x0: number[], r0: Float64Array, central = false): Float64Array[] => {
-    const cols: Float64Array[] = [];
-    for (let j = 0; j < p; j++) {
-      const k = free[j];
-      const h = LINEAR.has(k)
-        ? 1e-6 * Math.max(Math.abs(x0[j]), (hi[j] - lo[j]) * 1e-3, 1e-9)
-        : 1e-5;
-      const col = new Float64Array(r0.length);
-      if (central && x0[j] - h >= lo[j] && x0[j] + h <= hi[j]) {
-        const xp = [...x0];
-        const xm = [...x0];
-        xp[j] += h;
-        xm[j] -= h;
-        const rp = residuals(xp);
-        const rm = residuals(xm);
-        if (rp && rm) {
-          for (let i = 0; i < r0.length; i++) col[i] = (rp[i] - rm[i]) / (2 * h);
-          cols.push(col);
-          continue;
-        }
+  const sel = { freq: Array.from(d.freq), re: Array.from(d.re), im: Array.from(d.im) };
+  return {
+    free,
+    values,
+    opts,
+    data: sel,
+    lo,
+    hi,
+    x0,
+    step,
+    valuesOf,
+    paramsOf: (x) => toModelParams(valuesOf(x), opts),
+    residualsOf: (z) => {
+      const r = new Float64Array(2 * m);
+      for (let i = 0; i < m; i++) {
+        r[2 * i] = (z.re[i] - sel.re[i]) * wRe[i];
+        r[2 * i + 1] = (z.im[i] - sel.im[i]) * wIm[i];
+        if (!Number.isFinite(r[2 * i]) || !Number.isFinite(r[2 * i + 1])) return null;
       }
-      const xs = [...x0];
-      // Step away from the nearer bound so the probe stays feasible.
-      xs[j] =
-        hi[j] - x0[j] >= x0[j] - lo[j] ? Math.min(hi[j], x0[j] + h) : Math.max(lo[j], x0[j] - h);
-      const step = xs[j] - x0[j];
-      const rs = residuals(xs);
-      if (rs) for (let i = 0; i < r0.length; i++) col[i] = (rs[i] - r0[i]) / step;
-      cols.push(col);
-    }
-    return cols;
+      return r;
+    },
   };
+}
 
-  while (!converged && iterations < settings.maxIterations) {
-    if (hooks.shouldStop?.()) break;
-    iterations++;
-    J = jacobian(x, r);
-    const JtJ: number[][] = [];
-    const Jtr: number[] = [];
-    for (let a = 0; a < p; a++) {
-      JtJ.push(zeros(p));
-      let s = 0;
-      for (let i = 0; i < r.length; i++) s += J[a][i] * r[i];
-      Jtr.push(s);
-      for (let b = 0; b <= a; b++) {
-        let t = 0;
-        for (let i = 0; i < r.length; i++) t += J[a][i] * J[b][i];
-        JtJ[a][b] = t;
-      }
-    }
-    for (let a = 0; a < p; a++) for (let b = a + 1; b < p; b++) JtJ[a][b] = JtJ[b][a];
+/** Optimiser for a prepared fit (see levenbergMarquardt). */
+export function fitGenerator(
+  setup: FitSetup,
+  settings: FitSettings,
+  shouldStop?: () => boolean,
+): LmGenerator {
+  return levenbergMarquardt({
+    x0: setup.x0,
+    lo: setup.lo,
+    hi: setup.hi,
+    step: setup.step,
+    maxIterations: settings.maxIterations,
+    shouldStop,
+  });
+}
 
-    let improved = false;
-    for (let tries = 0; tries < 12; tries++) {
-      const A = JtJ.map((row, a) =>
-        row.map((v, b) => (a === b ? v + lambda * Math.max(v, 1e-12) : v)),
-      );
-      const delta = solveLinear(
-        A,
-        Jtr.map((v) => -v),
-      );
-      if (!delta) {
-        lambda *= 10;
-        continue;
-      }
-      const xn = clamp(x.map((v, j) => v + delta[j]));
-      const rn = residuals(xn);
-      const cn = rn ? sumSq(rn) : Infinity;
-      if (rn && cn < cost) {
-        const rel = (cost - cn) / Math.max(cost, 1e-300);
-        const stepSize = Math.max(...xn.map((v, j) => Math.abs(v - x[j])));
-        x = xn;
-        r = rn;
-        cost = cn;
-        lambda = Math.max(lambda / 3, 1e-9);
-        improved = true;
-        // Relative cost decrease / step tolerances (cf. MINPACK ftol, xtol).
-        stalled = rel < 1e-5 ? stalled + 1 : 0;
-        if (rel < 1e-8 || stepSize < 1e-8 || stalled >= 4) converged = true;
-        break;
-      }
-      lambda *= 4;
-      if (lambda > 1e12) break;
-    }
-    hooks.onProgress?.({ iteration: iterations, chi2: cost / dof, values: valuesOf(x) });
-    if (!improved) {
-      converged = true;
-      break;
-    }
-  }
+/** Progress report for an optimiser step. */
+export function fitProgress(
+  setup: FitSetup,
+  iteration: number,
+  cost: number,
+  x: number[],
+): FitProgress {
+  const dof = Math.max(1, 2 * setup.data.freq.length - setup.free.length);
+  return { iteration, chi2: cost / dof, values: setup.valuesOf(x) };
+}
 
+/** Standard errors, identifiability and area-specific GB values at the optimum. */
+export function finishFit(setup: FitSetup, out: LmOutcome): FitResult {
+  const { free } = setup;
+  const p = free.length;
+  const m = setup.data.freq.length;
+  const { x, cost } = out;
+  let dof = Math.max(1, 2 * m - p);
   // Standard errors from the (pseudo-inverse) covariance at the optimum. Central
   // differences keep exact invariances visible as a numerically null direction.
   const stdErr: Partial<Record<ParamKey, number>> = {};
-  const final = valuesOf(x);
+  const final = setup.valuesOf(x);
   const areal = areaSpecificGb(final);
   const gbAreal = {
     rGbA: { value: areal.rGbA, err: 0 },
@@ -345,15 +299,7 @@ export function fitImpedance(
   };
   let identifiability: Identifiability | undefined;
   if (p > 0) {
-    J = jacobian(x, r, true);
-    const JtJ = Array.from({ length: p }, (_, a) =>
-      Array.from({ length: p }, (_, b) => {
-        let t = 0;
-        for (let i = 0; i < r.length; i++) t += J[a][i] * J[b][i];
-        return t;
-      }),
-    );
-    const lc = linearizedCovariance(JtJ, free);
+    const lc = linearizedCovariance(out.jtj, free);
     identifiability = lc.diagnostics;
     // Only locally identifiable directions consume residual degrees of freedom.
     dof = Math.max(1, 2 * m - lc.rank);
@@ -380,8 +326,57 @@ export function fitImpedance(
     identifiability,
     gbAreal,
     chi2: cost / dof,
-    iterations,
-    converged,
+    iterations: out.iterations,
+    converged: out.converged,
     points: m,
   };
+}
+
+/**
+ * Complex non-linear least squares fit of the voxel network to impedance data
+ * (Levenberg–Marquardt, bounded, finite-difference Jacobian).
+ */
+export function fitImpedance(
+  structure: Structure,
+  specs: ParamSpecs,
+  opts: ModelOptions,
+  data: ImpedanceData,
+  settings: FitSettings,
+  hooks: { onProgress?: (p: FitProgress) => void; shouldStop?: () => boolean } = {},
+): FitResult {
+  const setup = prepareFit(specs, opts, data, settings);
+  const net = buildNetwork(structure, opts);
+  const out = runLm(
+    fitGenerator(setup, settings, hooks.shouldStop),
+    (points) =>
+      points.map((x) => setup.residualsOf(totalImpedance(net, setup.paramsOf(x), setup.data.freq))),
+    (e) => hooks.onProgress?.(fitProgress(setup, e.iteration, e.cost, e.x)),
+  );
+  return finishFit(setup, out);
+}
+
+/**
+ * The same fit with an asynchronous evaluator of model spectra (e.g. a worker
+ * pool): `spectra` receives the parameter sets of one batch and returns their
+ * total impedance at `freq`.
+ */
+export async function fitImpedanceAsync(
+  specs: ParamSpecs,
+  opts: ModelOptions,
+  data: ImpedanceData,
+  settings: FitSettings,
+  spectra: (
+    params: ModelParams[],
+    freq: number[],
+  ) => Promise<{ re: ArrayLike<number>; im: ArrayLike<number> }[]>,
+  hooks: { onProgress?: (p: FitProgress) => void; shouldStop?: () => boolean } = {},
+): Promise<FitResult> {
+  const setup = prepareFit(specs, opts, data, settings);
+  const out = await runLmAsync(
+    fitGenerator(setup, settings, hooks.shouldStop),
+    async (points) =>
+      (await spectra(points.map(setup.paramsOf), setup.data.freq)).map((z) => setup.residualsOf(z)),
+    (e) => hooks.onProgress?.(fitProgress(setup, e.iteration, e.cost, e.x)),
+  );
+  return finishFit(setup, out);
 }
