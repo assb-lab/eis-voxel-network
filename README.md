@@ -1,20 +1,30 @@
 # EIS Voxel Network
 
-固体電解質内部の **粒界・void ネットワーク** を 2D voxel ネットワークで表し、インピーダンス (EIS) をシミュレーション・**圧力依存フィッティング**する Web アプリです。ビルド成果物は **単一の `index.html`** で、ダブルクリックで開けばオフラインで動きます（計算はすべてブラウザ内）。
+固体電解質内部の **粒界・void ネットワーク** を 2D voxel ネットワークで表し、インピーダンス (EIS) をシミュレーション・**圧力依存フィッティング**する Web アプリです。加圧・除圧のサイクルを過程ごとに分けて解析し、サマリーでまとめて比較できます。ビルド成果物は **単一の `index.html`** で、ダブルクリックで開けばオフラインで動きます（計算はすべてブラウザ内）。
 
-2D voxel-network impedance simulation and pressure-dependent fitting for solid electrolytes with grain boundaries and voids. Ships as one self-contained HTML file.
+[English](#english) is below.
 
 ## 機能
 
-- **モデル図とお絵かき**: Bulk / 粒界 / Void をグリッド（点字ブロック風タイル）に描画。ペン・矩形・塗りつぶし、Undo/Redo、自動生成（正方形粒子 + 粒界ライン + 空孔）
-- **下敷き画像**: jpg / png / svg / tiff（[UTIF.js](https://github.com/photopea/UTIF.js)）を不透明度スライダー付きで重ね、輝度でトレース
-- **圧力タブ**: 圧力ごとに構造・パラメータ・測定データ・フィット結果を管理。**Σ サマリー** で圧力依存を比較
-- **フィット**: ネットワーク全体を Levenberg–Marquardt（上下限、fit/固定、重み、周波数範囲、1σ 誤差）で Web Worker 上でフィット
-- **図**（ACS ガイドライン準拠: Arial, 3.25 in, 目盛り内向き・四辺ミラー、minor 目盛り）
-  - ナイキスト（縦横比 1:1）、ボード線図、DRT（緩和時間分布）、キャパシタンス C′、誘電率 ε′ᵣ
-  - SVG（物理サイズ）/ 600 dpi PNG / CSV 出力、ドラッグでズーム
+- **過程と圧力の 2 階層タブ**
+  - 上段は過程（1st 加圧 / 1st 除圧 / 2nd 加圧 …）、下段はその過程の圧力タブ
+  - 各タブで構造・パラメータ・測定データ・フィット結果を管理
+  - **Σ サマリー** で全過程を統合し、過程ごとに色分けしてヒステリシスを表示
+- **モデル図とお絵かき**: Bulk / 粒界 / Void をグリッド（点字ブロック風タイル）に描画
+  - ペン・矩形・塗りつぶし、Undo/Redo
+  - 自動生成（正方形粒子 + 粒界ライン + 空孔）、電流密度マップ
+- **下敷き画像**: jpg / png / svg / tiff（[UTIF.js](https://github.com/photopea/UTIF.js)）
+  - 不透明度スライダー、前面 / 背面
+  - **切り取り・X/Y 独立の拡大縮小・回転・位置合わせ**
+  - 輝度で Void / 粒界 / Bulk に自動トレース
+- **フィット**: ネットワーク全体を Levenberg–Marquardt で Web Worker 上でフィット
+  - 上下限、fit / 固定、重み、周波数範囲、1σ 誤差
+- **図**: ACS ガイドライン準拠（Arial, 3.25 in, 目盛り内向き・四辺ミラー、minor 目盛り）
+  - ナイキスト（縦横比 1:1、**全体 / 円弧拡大の切替**）、ボード線図、DRT（緩和時間分布）
+  - キャパシタンス C′、誘電率 ε′ᵣ、**導電率 σ′（見かけの σ_total / σ_bulk / σ_GB 付き）**
+  - SVG（物理サイズ）/ 600 dpi PNG / CSV 出力、ドラッグでズーム、**図サイズ切替（標準 / 大 / 特大）**
 - **材料プリセット**: LLZO, LATP, LLTO, Li6PS5Cl, β-Li3PS4, Li7P3S11, LGPS, Na3PS4, Li3YCl6, Li3InCl6, Li2ZrCl6（室温文献値の目安）
-- dark / light / auto テーマ、日本語 / English、初回オンボーディング、デモプロジェクト
+- dark / light / auto テーマ、日本語 / English、初回オンボーディング、デモプロジェクト（LLZO の加圧・除圧サイクル）
 
 ## モデル
 
@@ -38,11 +48,13 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 - 全インピーダンス `Z = R_s + Z_sample + 1/(Q (jω)^n)`（ブロッキング電極 CPE は任意）
 - 周波数ごとに複素対称バンド行列を LDLᵀ 分解して解きます（24×24 グリッド・65 周波数で約 25 ms）
 
-### 巨視的な量
+### 巨視的な量と導電率
 
 - `R_total`: 試料の DC 抵抗、`σ_total = L / (R_total A)`
-- `R_bulk`: 粒界を除いた（横切りは抵抗 0、沿う方向は絶縁）ネットワークの DC 抵抗。void による迂回を含む
-- `R_GB = R_total − R_bulk`（見かけの粒界抵抗）、`C_geo = ε₀ ε_bulk A / L`
+- `R_bulk`: 粒界を除いた（横切りは抵抗 0、沿う方向は絶縁）ネットワークの DC 抵抗。void による迂回を含む。`σ_bulk = L / (R_bulk A)`（見かけ）
+- `R_GB = R_total − R_bulk`、`σ_GB = L / (R_GB A)`（見かけ）、`C_geo = ε₀ ε_bulk A / L`
+- 導電率スペクトル `σ′(f) = (L/A)·Re(1/Z)`
+- 見かけの σ_bulk / σ_GB（試料全体の巨視量）と、フィットした voxel の σ_bulk / σ_GB（微視的な材料定数）は区別して表示します
 
 電極間に抵抗経路がない構造（全 Void や試料を横断する Void 層など）では、`R_total = ∞`、`σ_total = 0` です。抵抗差から粒界成分を定義できない場合は欠測表示にします。接続している構造の DC 抵抗は低周波（10⁻⁷ Hz）で近似します。
 
@@ -50,18 +62,23 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 区分定数 γ(ln τ) + 2 階微分 Tikhonov 正則化 + 非負制約（fast NNLS）。ブロッキング電極の直列容量を同時に推定します。λ は各タブで変更できます。
 
+### ナイキストの円弧表示
+
+最低周波数側から −Z″ が減少し続ける区間（電極のテール）を辿り、減少が止まった点を円弧の終端として、縦横比 1:1 のまま拡大します。測定データがない場合はモデルの `R_s + R_total` を使います。
+
 ## 使い方
 
-1. 右上の **?** でツアーを表示。**デモ** で LLZO の圧力シリーズ（4 圧力）を読み込めます
-2. 圧力タブで微細構造を描く（または SEM 画像を下敷きにトレース）
-3. **EIS データを読み込む**（CSV / TXT / BioLogic .mpt。f, Z′, Z″ の列を自動判定、−Z″ も自動で符号反転）
-4. 材料プリセットを選び、パラメータの値・Fit・上下限を設定して **フィット**
-5. **＋** で次の圧力を追加（直前タブの構造・パラメータを引き継ぎ）
-6. **Σ サマリー** で伝導率・抵抗・誘電率・void 率などを圧力に対して比較、CSV / 図を出力
+1. 右上の **?** でツアーを表示。**デモ** で LLZO の加圧（25→300 MPa）・除圧（300→25 MPa）を読み込めます
+2. 上段の過程タブを選ぶ（**＋ 過程** で 1st 加圧 → 1st 除圧 → 2nd 加圧 … を追加）
+3. 下段の圧力タブで微細構造を描く（または SEM 画像を下敷きにして **調整…** で切り取り・拡大縮小・回転し、トレース）
+4. **EIS データを読み込む**（CSV / TXT / BioLogic .mpt。f, Z′, Z″ の列を自動判定、−Z″ も自動で符号反転）
+5. 材料プリセットを選び、パラメータの値・Fit・上下限を設定して **フィット**
+6. **＋** で次の圧力を追加（直前タブの構造・パラメータを引き継ぐ。除圧の過程では圧力を下げる方向に追加）
+7. **Σ サマリー** で導電率・抵抗・誘電率・void 率などを圧力に対して比較（過程ごとに表示 on/off）。CSV / 図を出力
 
 プロジェクトはブラウザ（localStorage）に自動保存されます。**保存 / 開く** で JSON ファイルとして保管できます。
 
-構造・パラメータ・測定データ・フィット条件を編集すると、古いフィット結果と誤差表示を解除します。読込時に不正なグリッド・データ配列・保存値を検出した場合は、現在のプロジェクトを保持してエラーを表示します。容量・誘電率の図と CSV は符号を保持し、0 以下の値を含む図では縦軸を線形に切り替えます。
+構造・パラメータ・測定データ・フィット条件を編集すると、古いフィット結果と誤差表示を解除します。読込時に不正なグリッド・データ配列・保存値を検出した場合は、現在のプロジェクトを保持してエラーを表示します。自動保存が読み込めない場合はバックアップとして残し、ダウンロードできます。容量・誘電率・導電率の図と CSV は符号を保持し、0 以下の値を含む図では縦軸を線形に切り替えます。
 
 ### データ形式の例
 
@@ -72,6 +89,44 @@ freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm
 ```
 
 ヘッダがなければ先頭 3 列を f, Z′, Z″ とみなします。
+
+### プロジェクトファイル（v2）
+
+```jsonc
+{
+  "version": 2,
+  "name": "…",
+  "processes": [{ "id": "p…", "kind": "load", "cycle": 1, "label": "" }],
+  "tabs": [
+    {
+      "id": "t…",
+      "processId": "p…",
+      "pressure": 100,
+      "structure": { "nx": 24, "ny": 24, "cells": "0120…" },
+      "specs": {},
+      "data": {},
+      "result": {},
+      "underlay": {
+        "src": "data:…",
+        "transform": {
+          "crop": { "x": 0, "y": 0, "w": 1, "h": 1 },
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 0,
+          "offsetX": 0,
+          "offsetY": 0,
+        },
+      },
+    },
+  ],
+  "active": "t…",
+  "activeProcess": "p…",
+}
+```
+
+- `cells` は 1 セル 1 文字（`0` = Bulk、`1` = 粒界、`2` = Void、上の行から）
+- パラメータは SI 単位で保存
+- v1（過程なし）のファイルは読込時に「1st 加圧」1 つへ自動移行します
 
 ## 開発
 
@@ -90,7 +145,38 @@ vp run build      # 単一 HTML → apps/website/dist/index.html
 
 CI（GitHub Actions）で check / test / build を実行し、ビルドした `index.html` を artifact として保存します。
 
-## 参考文献
+## English
+
+EIS Voxel Network simulates and fits the impedance of solid electrolytes whose grain boundaries and voids form a network, using the 2D voxel nodal network of Eckhardt et al. It is built for **pressure-dependent** studies: measurements are organised as **processes** (1st loading, 1st unloading, 2nd loading, …), each holding one tab per stack pressure, and the **Σ Summary** combines all processes. The build is a single offline `index.html`; all computation runs in the browser.
+
+**Model.**
+
+- The sample (area A, thickness L) sits between two parallel-plate electrodes.
+- Its cross-section is a grid of square voxels (bulk, grain boundary or void) with one node per voxel.
+- Neighbouring nodes are joined by half-voxel R‖C elements, `R = L/(σa)`, `C = ε₀εᵣa/L`; voids are capacitors only.
+- GB voxels are δ-thick layers drawn one voxel wide.
+- The grid is scaled to the sample as a representative volume.
+- A series resistance and an optional blocking-electrode CPE complete the circuit.
+
+**Workflow.**
+
+1. Pick or add a process.
+2. Draw the microstructure in a pressure tab. You can trace a cropped, scaled and rotated SEM image.
+3. Load a spectrum (CSV / TXT / BioLogic .mpt), choose a material preset and set the fitted parameters and bounds.
+4. Press **Fit**.
+5. Figures: Nyquist (1:1, full or arc view), Bode, DRT, capacitance, permittivity and conductivity. The conductivity figure also shows the apparent σ_total, σ_bulk and σ_GB. Figures follow the ACS guidelines and export as SVG, 600 dpi PNG or CSV.
+6. The summary plots fitted and apparent quantities against pressure, coloured by process. Loading is filled, unloading is open, so hysteresis is visible.
+
+**Apparent conductivities.**
+
+- `σ_total = L/(R_total A)`.
+- `σ_bulk = L/(R_bulk A)`, where `R_bulk` is the DC resistance with grain boundaries removed (voids still force detours).
+- `σ_GB = L/(R_GB A)` with `R_GB = R_total − R_bulk`.
+- These are macroscopic values. The fitted voxel σ_bulk and σ_GB are microscopic material constants.
+
+**Projects** are autosaved in the browser and can be saved and opened as JSON (format v2 above; v1 files migrate automatically).
+
+## 参考文献 / References
 
 - J. K. Eckhardt et al., “Understanding the Impact of Microstructure on Charge Transport in Polycrystalline Materials Through Impedance Modelling”, _J. Electrochem. Soc._ **168**, 090516 (2021). doi:10.1149/1945-7111/ac1cfe
 - J. K. Eckhardt et al., “Interplay of Dynamic Constriction and Interface Morphology between Reversible Metal Anode and Solid Electrolyte in Solid State Batteries”, _ACS Appl. Mater. Interfaces_ **14**, 35545–35554 (2022). doi:10.1021/acsami.2c07077
