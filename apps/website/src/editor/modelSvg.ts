@@ -54,20 +54,30 @@ export function modelSvg(
         `<rect x="${f(gx + x * cs + gap / 2)}" y="${f(gy + y * cs + gap / 2)}" width="${f(cs - gap)}" height="${f(cs - gap)}" fill="${fill}"${stroke}/>`,
       );
     }
-  if (o.autoGb) {
+  // Grain boundaries on voxel faces between bulk voxels (explicit or k×k particles).
+  {
     const k = Math.max(1, Math.round(o.cellsPerParticle));
+    const e = s.edges;
     let d = "";
     for (let y = 0; y < s.ny; y++)
       for (let x = 0; x < s.nx; x++) {
         if (s.cells[y * s.nx + x] !== BULK) continue;
-        if (x + 1 < s.nx && s.cells[y * s.nx + x + 1] === BULK && (x + 1) % k === 0)
+        if (
+          x + 1 < s.nx &&
+          s.cells[y * s.nx + x + 1] === BULK &&
+          (e?.h[y * (s.nx - 1) + x] === 1 || (o.autoGb && (x + 1) % k === 0))
+        )
           d += `M${f(gx + (x + 1) * cs)},${f(gy + y * cs)}v${f(cs)}`;
-        if (y + 1 < s.ny && s.cells[(y + 1) * s.nx + x] === BULK && (y + 1) % k === 0)
+        if (
+          y + 1 < s.ny &&
+          s.cells[(y + 1) * s.nx + x] === BULK &&
+          (e?.v[y * s.nx + x] === 1 || (o.autoGb && (y + 1) % k === 0))
+        )
           d += `M${f(gx + x * cs)},${f(gy + (y + 1) * cs)}h${f(cs)}`;
       }
     if (d)
       out.push(
-        `<path d="${d}" stroke="${p.gb}" stroke-width="${f(Math.max(0.6, cs * 0.12))}" fill="none"/>`,
+        `<path d="${d}" stroke="${p.gb}" stroke-width="${f(Math.max(0.6, cs * 0.14))}" stroke-linecap="round" fill="none"/>`,
       );
   }
   out.push(
@@ -82,15 +92,17 @@ export function modelSvg(
   );
   // Legend.
   const ly = gy + gh + E + 10;
-  const items: [string, string, string][] = [
-    [p.bulk, "none", o.labels.bulk],
-    [p.gb, "none", o.labels.gb],
-    ["#ffffff", "#9aa3ad", o.labels.void],
+  const items: [string, string, string, boolean][] = [
+    [p.bulk, "none", o.labels.bulk, false],
+    [p.gb, "none", o.labels.gb, true],
+    ["#ffffff", "#9aa3ad", o.labels.void, false],
   ];
   let lx = gx;
-  for (const [fill, stroke, label] of items) {
+  for (const [fill, stroke, label, line] of items) {
     out.push(
-      `<rect x="${f(lx)}" y="${f(ly - 5)}" width="6" height="6" fill="${fill}" stroke="${stroke === "none" ? fill : stroke}" stroke-width="0.4"/>`,
+      line
+        ? `<path d="M${f(lx)},${f(ly - 2)}h7" stroke="${fill}" stroke-width="1.6" stroke-linecap="round"/>`
+        : `<rect x="${f(lx)}" y="${f(ly - 5)}" width="6" height="6" fill="${fill}" stroke="${stroke === "none" ? fill : stroke}" stroke-width="0.4"/>`,
       `<text x="${f(lx + 9)}" y="${f(ly)}" font-size="7">${label}</text>`,
     );
     lx += 14 + label.length * 4.2;

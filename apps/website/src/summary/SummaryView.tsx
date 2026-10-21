@@ -216,7 +216,7 @@ export function SummaryView({ project }: { project: Project }) {
     ),
     ...trend(
       t("model.gb"),
-      m((s) => s.metrics.gbFraction * 100),
+      m((s) => s.metrics.gbInterfaceFraction * 100),
       1,
     ),
   ]);

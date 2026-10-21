@@ -27,6 +27,11 @@ export function geometry(s: Structure, availWidth: number, maxHeight: number): G
   };
 }
 
+/** Pointer position in grid units (voxel edges at integers). */
+export function toGrid(g: Geometry, px: number, py: number): { u: number; v: number } {
+  return { u: (px - g.gx) / g.cs, v: (py - g.gy) / g.cs };
+}
+
 export function hitCell(
   g: Geometry,
   s: Structure,
@@ -97,6 +102,8 @@ export interface DrawOptions {
   current?: Float64Array | null;
   hover?: { x: number; y: number; size: number } | null;
   rect?: { x0: number; y0: number; x1: number; y1: number } | null;
+  /** Face under the pointer while drawing grain boundaries. */
+  hoverFace?: { dir: "h" | "v"; x: number; y: number } | null;
   labels: { area: string; thickness: string; top: string; bottom: string };
 }
 
@@ -183,26 +190,45 @@ export function drawModel(
   }
   ctx.restore();
 
-  // Implicit δ boundaries between k×k particles.
-  if (o.autoGb) {
-    const k = Math.max(1, Math.round(o.cellsPerParticle));
-    ctx.strokeStyle = p.gb;
-    ctx.lineWidth = Math.max(1.5, cs * 0.12);
-    ctx.beginPath();
-    for (let y = 0; y < s.ny; y++)
-      for (let x = 0; x < s.nx; x++) {
-        if (s.cells[y * s.nx + x] !== BULK) continue;
-        if (x + 1 < s.nx && s.cells[y * s.nx + x + 1] === BULK && (x + 1) % k === 0) {
-          ctx.moveTo(gx + (x + 1) * cs, gy + y * cs);
-          ctx.lineTo(gx + (x + 1) * cs, gy + (y + 1) * cs);
-        }
-        if (y + 1 < s.ny && s.cells[(y + 1) * s.nx + x] === BULK && (y + 1) % k === 0) {
-          ctx.moveTo(gx + x * cs, gy + (y + 1) * cs);
-          ctx.lineTo(gx + (x + 1) * cs, gy + (y + 1) * cs);
+  // Grain boundaries on voxel faces (explicit, or implicit between k×k particles).
+  // Faces next to a void carry no boundary element and are drawn faded.
+  const k = Math.max(1, Math.round(o.cellsPerParticle));
+  const e = s.edges;
+  const lw = Math.max(1.5, cs * 0.14);
+  const active = new Path2D();
+  const inactive = new Path2D();
+  for (let y = 0; y < s.ny; y++)
+    for (let x = 0; x < s.nx; x++) {
+      const here = s.cells[y * s.nx + x];
+      if (x + 1 < s.nx) {
+        const there = s.cells[y * s.nx + x + 1];
+        const explicit = e?.h[y * (s.nx - 1) + x] === 1;
+        const implicit = o.autoGb && here === BULK && there === BULK && (x + 1) % k === 0;
+        if (explicit || implicit) {
+          const path = here === BULK && there === BULK ? active : inactive;
+          path.moveTo(gx + (x + 1) * cs, gy + y * cs);
+          path.lineTo(gx + (x + 1) * cs, gy + (y + 1) * cs);
         }
       }
-    ctx.stroke();
-  }
+      if (y + 1 < s.ny) {
+        const there = s.cells[(y + 1) * s.nx + x];
+        const explicit = e?.v[y * s.nx + x] === 1;
+        const implicit = o.autoGb && here === BULK && there === BULK && (y + 1) % k === 0;
+        if (explicit || implicit) {
+          const path = here === BULK && there === BULK ? active : inactive;
+          path.moveTo(gx + x * cs, gy + (y + 1) * cs);
+          path.lineTo(gx + (x + 1) * cs, gy + (y + 1) * cs);
+        }
+      }
+    }
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.lineWidth = lw;
+  ctx.strokeStyle = p.gb;
+  ctx.stroke(active);
+  ctx.globalAlpha = 0.35;
+  ctx.stroke(inactive);
+  ctx.restore();
 
   if (o.imageInFront) drawImage();
 
@@ -246,6 +272,19 @@ export function drawModel(
     const w = Math.abs(o.rect.x1 - o.rect.x0) + 1;
     const h = Math.abs(o.rect.y1 - o.rect.y0) + 1;
     ctx.strokeRect(gx + x * cs, gy + y * cs, w * cs, h * cs);
+  } else if (o.hoverFace) {
+    const f = o.hoverFace;
+    ctx.lineWidth = Math.max(2.5, cs * 0.2);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    if (f.dir === "h") {
+      ctx.moveTo(gx + (f.x + 1) * cs, gy + f.y * cs);
+      ctx.lineTo(gx + (f.x + 1) * cs, gy + (f.y + 1) * cs);
+    } else {
+      ctx.moveTo(gx + f.x * cs, gy + (f.y + 1) * cs);
+      ctx.lineTo(gx + (f.x + 1) * cs, gy + (f.y + 1) * cs);
+    }
+    ctx.stroke();
   } else if (o.hover) {
     const r0 = -Math.floor((o.hover.size - 1) / 2);
     ctx.strokeRect(

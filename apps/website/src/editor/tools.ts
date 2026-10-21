@@ -80,3 +80,50 @@ export function floodFill(
     if (cy < ny - 1) stack.push(i + nx);
   }
 }
+
+export type Face = { dir: "h" | "v"; x: number; y: number };
+
+/**
+ * Voxel face nearest to the point (u, v) in grid units, within half a voxel.
+ * "h" faces are vertical lines between (x, y)|(x+1, y); "v" faces are
+ * horizontal lines between (x, y)|(x, y+1).
+ */
+export function nearestFace(u: number, v: number, nx: number, ny: number): Face | null {
+  // Near a grid vertex both directions are equally close; skip so drags don't branch.
+  if (Math.abs(u - Math.round(u)) < 0.15 && Math.abs(v - Math.round(v)) < 0.15) return null;
+  let best: Face | null = null;
+  let bestD = 0.5;
+  const X = Math.round(u);
+  const row = Math.floor(v);
+  if (X >= 1 && X <= nx - 1 && row >= 0 && row < ny && Math.abs(u - X) < bestD) {
+    bestD = Math.abs(u - X);
+    best = { dir: "h", x: X - 1, y: row };
+  }
+  const Y = Math.round(v);
+  const col = Math.floor(u);
+  if (Y >= 1 && Y <= ny - 1 && col >= 0 && col < nx && Math.abs(v - Y) < bestD)
+    best = { dir: "v", x: col, y: Y - 1 };
+  return best;
+}
+
+/** Faces along the drag segment (sampled every 0.2 voxel) — boundaries follow the grid lines. */
+export function facesAlong(
+  a: { u: number; v: number },
+  b: { u: number; v: number },
+  nx: number,
+  ny: number,
+): Face[] {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.u - a.u, b.v - a.v) / 0.2));
+  const out: Face[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i <= n; i++) {
+    const f = nearestFace(a.u + ((b.u - a.u) * i) / n, a.v + ((b.v - a.v) * i) / n, nx, ny);
+    if (!f) continue;
+    const k = `${f.dir}${f.x},${f.y}`;
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(f);
+    }
+  }
+  return out;
+}

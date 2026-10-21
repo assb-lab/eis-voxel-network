@@ -70,3 +70,32 @@ describe("processes", () => {
     expect(() => deserialize(JSON.stringify(q))).toThrow();
   });
 });
+
+describe("grain boundary faces", () => {
+  test("are saved and loaded; older files without faces still load", async () => {
+    const { generateGrains } = await import("@eis/core");
+    const p = newProject();
+    p.tabs[0].structure = generateGrains({
+      nx: 8,
+      ny: 6,
+      grain: 2,
+      gbLines: true,
+      voidFraction: 0,
+      voidCluster: 1,
+      seed: 1,
+    });
+    const back = deserialize(serialize(p));
+    expect(Array.from(back.tabs[0].structure.edges!.h)).toEqual(
+      Array.from(p.tabs[0].structure.edges!.h),
+    );
+    expect(Array.from(back.tabs[0].structure.edges!.v)).toEqual(
+      Array.from(p.tabs[0].structure.edges!.v),
+    );
+    const old = JSON.parse(serialize(p));
+    delete old.tabs[0].structure.edges;
+    expect(deserialize(JSON.stringify(old)).tabs[0].structure.edges).toBeUndefined();
+    const bad = JSON.parse(serialize(p));
+    bad.tabs[0].structure.edges = "01";
+    expect(() => deserialize(JSON.stringify(bad))).toThrow();
+  });
+});
