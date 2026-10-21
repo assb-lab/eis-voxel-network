@@ -66,6 +66,8 @@ export function validContacts(e: unknown, nx: number): e is ElectrodeContacts {
 
 /** Physical model parameters, all in SI units. */
 export interface ModelParams {
+  /** Add a half GB at each bulk end face of a complete regular-grain stack. */
+  endCorrection?: boolean;
   electrodes?: ElectrodeContacts;
   /** Bulk (grain interior) conductivity [S/m]. */
   sigmaBulk: number;
@@ -118,4 +120,13 @@ export function countCells(s: Structure): { bulk: number; gb: number; void: numb
 /** Area fraction of void cells in the drawn grid. */
 export function voidFraction(s: Structure): number {
   return countCells(s).void / (s.nx * s.ny);
+}
+
+/** Regular particle end correction is separate from physical electrode contacts. */
+export function canCorrectEnds(
+  s: Structure,
+  o: { cellsPerParticle: number; autoGb: boolean; electrodes?: ElectrodeContacts },
+): boolean {
+  const k = Math.max(1, Math.round(o.cellsPerParticle));
+  return o.autoGb && !o.electrodes && !s.cells.includes(GB) && s.ny % k === 0;
 }

@@ -91,6 +91,14 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 既定は無効で、旧データの結果は保持します。有効化時だけδ_gapの初期値をL/5000とし、その後Lを変えても自動変更しません。δ_gapとε_gapは外部情報で与える固定値です。接触マスクの再分配はDRTの「試料」モードにも含み、一括Rs・CPEだけを除きます。[解析解と原著図6・7の傾向検証](docs/contact-validation.md) を記録しています。
 
+### 規則粒子の端面補正と生成粒径
+
+既定は有限端面で、N粒子に対して内部粒界はN−1枚です。「端面半粒界補正（規則粒子）」は上下のBulk端面へ仮想のδ/2粒界を追加します。規則的なbrick-layerでは粒界密度がN枚相当になり、縦セル数6/12/24/48/96で有限端面の50/75/87.5/93.75/96.875Ωが100Ωへ一致する例をテストしています。Void端面へは追加せず、Bulk|Bulk被覆率にも含めません。
+
+自動k×k粒界がオン、nyがkの倍数、旧GBセルと独立接触マスクがない場合にだけ選べます。条件を外れる編集では解除します。これは規則粒子に対する端面の近似で、周期境界条件ではありません。実際の電極界面との併用も行いません。補正の有無を保存・サマリーCSVに残し、モデル図には½GB、図のファイル名にはend_correctedを付けます。
+
+自動生成はg=kで開始し、生成を確定するとkを指定したgへ同期してD_pを保ちます。Undo/Redoは構造とkを一緒に戻します。旧ファイルのg/kを推測して書き換えることはしません。
+
 ### 出力の意味と近似の規約
 
 - 見かけの `σ_GB = L/[A(R_total − R_bulk)]` は試料全体の抵抗差からの換算値で、粒界層そのものの材料定数ではありません。
@@ -229,6 +237,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 **Limits and conventions.** Apparent σ_GB = L/[A(R_total−R_bulk)] is not the intrinsic boundary conductivity. ε′(f) is the whole-cell apparent permittivity including electrode polarization. Current maps show conduction plus displacement current and normalize each frequency separately. When the intrinsic bulk RC estimate σ_bulk/(2πε₀ε_bulk) lies outside the selected measurement band (or the 0.1 Hz–10 MHz display band without data), a free ε_bulk triggers a recommendation to fix it independently. This is an advisory, not automatic fitting or a sensitivity guarantee.
 
 The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
+
+**Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It requires auto k×k boundaries, ny divisible by k, no legacy GB voxels and no independent contact masks. It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface; incompatible edits disable it. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation synchronizes k to the chosen g while keeping D_p; Undo/Redo restores k and structure together. Old projects are not inferred or rewritten.
 
 ## 参考文献 / References
 

@@ -9,6 +9,7 @@ import {
   type Structure,
   type ElectrodeContacts,
   voxelSize,
+  canCorrectEnds,
 } from "./model.ts";
 
 /*
@@ -33,7 +34,8 @@ const K_VOID = 3; // half void voxel: capacitor, L = d/2, a = d²
 const K_GB_IFACE = 4; // implicit particle boundary: L = δ, a = d²
 const K_GAP_TOP = 5;
 const K_GAP_BOTTOM = 6;
-const N_KINDS = 7;
+const K_GB_END = 7; // representative-volume end correction only: L = δ/2
+const N_KINDS = 8;
 
 export interface Network {
   nx: number;
@@ -84,9 +86,16 @@ function halfKind(s: Structure, x: number, y: number, vertical: boolean): number
 /** Build the network topology for a structure. Numeric values are applied per frequency. */
 export function buildNetwork(
   s: Structure,
-  opts: { cellsPerParticle: number; autoGb: boolean; electrodes?: ElectrodeContacts },
+  opts: {
+    cellsPerParticle: number;
+    autoGb: boolean;
+    electrodes?: ElectrodeContacts;
+    endCorrection?: boolean;
+  },
 ): Network {
   const { nx, ny } = s;
+  if (opts.endCorrection && !canCorrectEnds(s, opts))
+    throw new Error("Invalid representative end correction");
   const n = nx * ny;
   const rowMajor = nx <= ny;
   const bw = rowMajor ? nx : ny;
@@ -158,11 +167,13 @@ export function buildNetwork(
     const bottom = opts.electrodes?.bottom;
     topClass[x] = classOf([
       halfKind(s, x, 0, true),
+      ...(opts.endCorrection && s.cells[x] === BULK ? [K_GB_END] : []),
       ...(top?.mask[x] === 0 && top.gap > 0 ? [K_GAP_TOP] : []),
     ]);
     botNode[x] = index[(ny - 1) * nx + x];
     botClass[x] = classOf([
       halfKind(s, x, ny - 1, true),
+      ...(opts.endCorrection && s.cells[(ny - 1) * nx + x] === BULK ? [K_GB_END] : []),
       ...(bottom?.mask[x] === 0 && bottom.gap > 0 ? [K_GAP_BOTTOM] : []),
     ]);
   }
@@ -229,9 +240,11 @@ function elementValues(
   set(K_GB_ALONG, d / 2, p.delta * d, p.sigmaGb, p.epsGb);
   set(K_VOID, d / 2, a, 0, p.epsVoid);
   set(K_GB_IFACE, p.delta, a, p.sigmaGb, p.epsGb);
+  set(K_GB_END, p.delta / 2, a, p.sigmaGb, p.epsGb);
   if (idealGb) {
     const tiny = 1e-12 * r[K_BULK];
     r[K_GB_CROSS] = r[K_GB_IFACE] = tiny;
+    r[K_GB_END] = tiny / 2;
     // Effectively insulating, but finite so GB junction nodes stay connected.
     r[K_GB_ALONG] = 1e12 * r[K_BULK];
     c[K_GB_ALONG] = 0;

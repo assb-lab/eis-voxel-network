@@ -9,6 +9,7 @@ export function modelSvg(
   s: Structure,
   p: Palette,
   o: {
+    endCorrection?: boolean;
     electrodes?: ElectrodeContacts;
     autoGb: boolean;
     cellsPerParticle: number;
@@ -46,6 +47,8 @@ export function modelSvg(
     `<text x="${f(gx + gw / 2)}" y="${f(gy + gh + E / 2 + 2.2)}" font-size="6" fill="#ffffff" text-anchor="middle">${o.labels.bottom}</text>`,
   );
   const gap = cs > 4 ? 0.3 : 0;
+  if (o.endCorrection)
+    out.push(`<text x="${W - padR}" y="12" text-anchor="end" font-size="6">½GB</text>`);
   if (o.electrodes)
     for (const [side, yy] of [
       [o.electrodes.top, gy - 2],

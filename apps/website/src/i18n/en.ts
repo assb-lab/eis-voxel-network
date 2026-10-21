@@ -19,6 +19,9 @@ export const en = {
     "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A) is the apparent relative permittivity of the whole cell, including electrode polarization. The DRT switch does not change it.",
   "drt.source": "DRT source",
   "contact.title": "Electrode contact and interface gaps",
+  "param.endCorrection": "Half-GB end correction (regular grains)",
+  "param.endCorrectionHint":
+    "Finite ends are the default. This adds a virtual δ/2 GB at each bulk end face to correct regular-grain boundary density; it is not periodic boundary conditions. Requires auto k×k GB, ny divisible by k, no legacy GB voxels and no contact masks. Edits breaking these conditions disable it.",
   "contact.enable": "Use independent interface contact masks",
   "contact.hint":
     "Click columns to switch contact (blue) / gap. δ_gap is independent of sample thickness; its initial value when enabled is L/5000. Gap values are fixed inputs, not fitted. 0 nm has the electrical limit of full contact. Internal voids and the lumped CPE are retained separately.",
@@ -89,7 +92,7 @@ export const en = {
   "model.gen.seed": "Seed",
   "model.gen.run": "Generate",
   "model.gen.hint":
-    "Square grains of the given size with grain boundaries on the voxel faces between them, and randomly grown pores.",
+    "Generate square grains and pores. Generation sets cells/particle k to the chosen grain size g, preserving physical D_p. Undo/Redo restores the structure and k together.",
   "model.image.load": "Load image…",
   "model.image.show": "Show",
   "model.image.opacity": "Opacity",
