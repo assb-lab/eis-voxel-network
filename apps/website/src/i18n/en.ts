@@ -195,6 +195,11 @@ export const en = {
   "metric.sigmaBulk": "σ_bulk (apparent)",
   "metric.sigmaGb": "σ_GB (apparent)",
   "summary.sigmaApparent": "Apparent conductivity (total / bulk / GB) vs pressure",
+  "nyquist.view": "Nyquist view",
+  "nyquist.full": "Full",
+  "nyquist.arc": "Arcs",
+  "nyquist.fullHint": "Whole spectrum including the electrode tail",
+  "nyquist.arcHint": "Zoom to the bulk / GB arcs (up to the start of the electrode tail)",
   "export.svgHint": "Export as vector SVG (3.25 in, ACS single column)",
   "export.pngHint": "Export as PNG at 600 dpi",
 } as const;

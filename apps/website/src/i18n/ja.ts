@@ -195,6 +195,11 @@ export const ja: Record<MessageKey, string> = {
   "metric.sigmaBulk": "σ_bulk（見かけ）",
   "metric.sigmaGb": "σ_GB（見かけ）",
   "summary.sigmaApparent": "見かけの導電率（total / bulk / GB）vs 圧力",
+  "nyquist.view": "ナイキスト表示",
+  "nyquist.full": "全体",
+  "nyquist.arc": "円弧",
+  "nyquist.fullHint": "電極テールを含む全体",
+  "nyquist.arcHint": "バルク / 粒界の円弧を拡大（電極テールの手前まで）",
   "export.svgHint": "ベクター SVG で出力（3.25 in, ACS 1 段幅）",
   "export.pngHint": "600 dpi の PNG で出力",
 };

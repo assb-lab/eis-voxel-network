@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { csvCell, downloadText, seriesCsv } from "../plot/export.ts";
+import { arcEndFromData, arcWindow } from "../plot/nyquist.ts";
+import { NyquistSwitch, useNyquistView } from "../plot/NyquistSwitch.tsx";
 import { CATEGORICAL, sequential } from "../plot/palette.ts";
 import { Plot, type MarkerShape, type Series } from "../plot/Plot.tsx";
 import { PlotCard } from "../plot/PlotCard.tsx";
@@ -141,6 +143,15 @@ export function SummaryView({ project }: { project: Project }) {
     ),
   ];
 
+  const [nyqView, setNyqView] = useNyquistView();
+  // Arc view spans the largest arc among the pressures.
+  const arcEnds = rows.map((r) =>
+    r.tab.data
+      ? arcEndFromData(r.tab.data.freq, r.tab.data.re, r.tab.data.im)
+      : r.sim && r.tab.specs.rs.value + r.sim.metrics.rTotal,
+  );
+  const arc = arcWindow(Math.max(0, ...arcEnds.map((e) => (e && Number.isFinite(e) ? e : 0))));
+  const nyqWindow = nyqView === "arc" && arc ? arc : null;
   const nyq: Series[] = [];
   const drt: Series[] = [];
   rows.forEach((r, i) => {
@@ -413,13 +424,14 @@ export function SummaryView({ project }: { project: Project }) {
           name="summary_nyquist"
           className="span-2"
           csv={() => seriesCsv(nyq, "Z'/Ohm", "-Z''/Ohm")}
+          controls={<NyquistSwitch view={nyqView} onChange={setNyqView} disabled={!arc} />}
         >
           {(ref) => (
             <Plot
               svgRef={ref}
               series={nyq}
-              x={{ label: "$Z$′", unit: "Ω", autoPrefix: true }}
-              y={{ label: "−$Z$″", unit: "Ω", autoPrefix: true }}
+              x={{ label: "$Z$′", unit: "Ω", autoPrefix: true, ...nyqWindow }}
+              y={{ label: "−$Z$″", unit: "Ω", autoPrefix: true, ...nyqWindow }}
               equalAspect
               legend="tl"
               emptyText={t("plot.empty")}

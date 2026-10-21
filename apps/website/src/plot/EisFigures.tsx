@@ -2,6 +2,8 @@ import { derive, type DrtResult, type Macroscopic } from "@eis/core";
 import { useMemo } from "react";
 import { useT } from "../i18n/index.ts";
 import { seriesCsv } from "./export.ts";
+import { arcEndFromData, arcWindow } from "./nyquist.ts";
+import { NyquistSwitch, useNyquistView } from "./NyquistSwitch.tsx";
 import { CATEGORICAL, MEASURED, MODEL } from "./palette.ts";
 import { Plot, StackedPlot, type Series } from "./Plot.tsx";
 import { PlotCard } from "./PlotCard.tsx";
@@ -20,6 +22,8 @@ export interface EisFigureData {
   drtModel?: DrtResult;
   /** Macroscopic quantities of the model (apparent σ_total / σ_bulk / σ_GB). */
   metrics?: Macroscopic;
+  /** Series resistance of the model [Ω] (arc view without data). */
+  rs?: number;
   area: number;
   thickness: number;
 }
@@ -106,6 +110,15 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
         sigma.push({ x: [fLo, fHi], y: [v * 10, v * 10], kind: "line", color, dash: "3 2", label });
   }
 
+  const [nyqView, setNyqView] = useNyquistView();
+  // Arc view: up to the start of the electrode tail in the data, else the model's R_s + R_total.
+  const arc = arcWindow(
+    meas
+      ? arcEndFromData(meas.freq, meas.re, meas.im)
+      : data.metrics && (data.rs ?? 0) + data.metrics.rTotal,
+  );
+  const nyqWindow = nyqView === "arc" && arc ? arc : null;
+
   const tipF = (f: number) => formatSi(f, "Hz");
   const empty = t("plot.empty");
   const fAxis = { label: "$f$", unit: "Hz", scale: "log" as const };
@@ -117,13 +130,14 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
         name={`${name}_nyquist`}
         csv={() => seriesCsv(nyquist, "Z'/Ohm", "-Z''/Ohm")}
         className="span-2"
+        controls={<NyquistSwitch view={nyqView} onChange={setNyqView} disabled={!arc} />}
       >
         {(ref) => (
           <Plot
             svgRef={ref}
             series={nyquist}
-            x={{ label: "$Z$′", unit: "Ω", autoPrefix: true }}
-            y={{ label: "−$Z$″", unit: "Ω", autoPrefix: true }}
+            x={{ label: "$Z$′", unit: "Ω", autoPrefix: true, ...nyqWindow }}
+            y={{ label: "−$Z$″", unit: "Ω", autoPrefix: true, ...nyqWindow }}
             equalAspect
             legend="tl"
             tipFormat={tipF}
