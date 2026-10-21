@@ -15,6 +15,23 @@ export const en = {
   "plot.drt": "Distribution of relaxation times (DRT)",
   "plot.capacitance": "Capacitance",
   "plot.permittivity": "Permittivity",
+  "plot.permittivityHint":
+    "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A) is the apparent relative permittivity of the whole cell, including electrode polarization. The DRT switch does not change it.",
+  "drt.source": "DRT source",
+  "drt.cell": "Whole cell",
+  "drt.sample": "Sample",
+  "drt.cellHint":
+    "DRT of the whole cell, including series resistance and electrode CPE. A CPE with n < 1 also appears as a distribution at long relaxation times.",
+  "drt.sampleHint":
+    "Sample DRT: the model excludes Rs and the electrode CPE. Measured data are corrected by subtracting Rs and the CPE at the current model values; this is not an independently measured separation.",
+  "drt.measuredCorrected": "Measured (model corrected)",
+  "drt.modelSample": "Model (sample)",
+  "fit.bulkOutsideBand":
+    "The intrinsic bulk relaxation estimate {f} is outside the available band. Sensitivity to ε_bulk may be weak; consider fixing it to an independent measurement.",
+  "fit.bulkBandHint":
+    "f_bulk = σ_bulk / (2πε₀ε_bulk). Compared with the selected fit band when data are present, otherwise the display band (0.1 Hz–10 MHz). Parameters are never changed automatically.",
+  "metric.sigmaGbHint":
+    "L/[A(R_total − R_bulk)] is an apparent whole-sample value. It is different from the intrinsic grain-boundary conductivity σ_GB in the material parameters.",
   "plot.measured": "Measured",
   "plot.model": "Model",
   "plot.empty": "No data",
@@ -48,7 +65,8 @@ export const en = {
   "model.rectFaces.all": "All faces",
   "model.rectFaces.outlineHint": "Grain boundary around the selected voxels (one grain)",
   "model.rectFaces.allHint": "Grain boundary on every face inside (each voxel its own grain)",
-  "model.legacyGb": "{n} legacy GB voxels. Grain boundaries are now drawn on voxel faces.",
+  "model.legacyGb":
+    "{n} legacy GB voxels. Their geometry scaling depends on arrangement; for quantitative comparisons, convert to face boundaries and recheck structure and properties.",
   "model.convertGb": "Convert to boundaries",
   "model.generator": "Generator",
   "model.gen.grain": "Grain (cells)",
@@ -186,7 +204,7 @@ export const en = {
   "metric.voidFraction": "Void fraction",
   "current.show": "Show current density",
   "current.hint":
-    "Local current density at the selected frequency (cf. Eckhardt et al. 2021, Fig. 3c/d).",
+    "Magnitude of conduction plus displacement current, normalized to its maximum separately at each frequency. Color intensity cannot be compared as absolute current between frequencies (cf. Eckhardt et al. 2021, Fig. 3c/d).",
   "summary.table": "Fit parameters vs pressure",
   "summary.hint":
     "Values are the current parameters of each tab (fitted values after a fit, ±1σ where available). Click a row to open the tab.",

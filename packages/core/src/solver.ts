@@ -405,18 +405,24 @@ export function sampleImpedance(
   return out;
 }
 
+/** Lumped series wiring/electrode impedance, evaluated at one frequency. */
+export function seriesImpedance(
+  p: Pick<ModelParams, "rs" | "cpeQ" | "cpeN">,
+  f: number,
+): { re: number; im: number } {
+  if (!(p.cpeQ > 0)) return { re: p.rs, im: 0 };
+  const mag = 1 / (p.cpeQ * Math.pow(2 * Math.PI * f, p.cpeN));
+  const phase = (-Math.PI / 2) * p.cpeN;
+  return { re: p.rs + mag * Math.cos(phase), im: mag * Math.sin(phase) };
+}
+
 /** Total impedance: Rs + Z_sample + Z_CPE (electrode), with Z_CPE = 1 / (Q (jω)^n). */
 export function totalImpedance(net: Network, p: ModelParams, freq: ArrayLike<number>): Spectrum {
   const z = sampleImpedance(net, p, freq);
   for (let i = 0; i < freq.length; i++) {
-    z.re[i] += p.rs;
-    if (p.cpeQ > 0) {
-      const w = 2 * Math.PI * freq[i];
-      const mag = 1 / (p.cpeQ * Math.pow(w, p.cpeN));
-      const ph = (-Math.PI / 2) * p.cpeN;
-      z.re[i] += mag * Math.cos(ph);
-      z.im[i] += mag * Math.sin(ph);
-    }
+    const external = seriesImpedance(p, freq[i]);
+    z.re[i] += external.re;
+    z.im[i] += external.im;
   }
   return z;
 }

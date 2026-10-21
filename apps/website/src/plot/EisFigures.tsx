@@ -1,4 +1,4 @@
-import { derive, type DrtResult, type Macroscopic } from "@eis/core";
+import { derive, type DrtResult, type DrtMode, type Macroscopic } from "@eis/core";
 import { useMemo } from "react";
 import { useT } from "../i18n/index.ts";
 import { seriesCsv } from "./export.ts";
@@ -8,6 +8,7 @@ import { CATEGORICAL, MEASURED, MODEL } from "./palette.ts";
 import { Plot, StackedPlot, type Series } from "./Plot.tsx";
 import { PlotCard } from "./PlotCard.tsx";
 import { formatSi } from "./ticks.ts";
+import { DrtSwitch } from "./DrtSwitch.tsx";
 
 export interface SpectrumLike {
   freq: ArrayLike<number>;
@@ -33,7 +34,17 @@ const signedScale = (series: Series[]) =>
   series.some((s) => Array.from(s.y).some((v) => v <= 0)) ? ("linear" as const) : ("log" as const);
 
 /** Nyquist (1:1), Bode, DRT, capacitance, permittivity and conductivity figures for one spectrum set. */
-export function EisFigures({ data, name }: { data: EisFigureData; name: string }) {
+export function EisFigures({
+  data,
+  name,
+  drtMode = "cell",
+  onDrtMode,
+}: {
+  data: EisFigureData;
+  name: string;
+  drtMode?: DrtMode;
+  onDrtMode?: (mode: DrtMode) => void;
+}) {
   const t = useT();
   const meas = data.measured;
   const model = data.model;
@@ -79,7 +90,7 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
         y: data.drtMeasured.gamma,
         kind: "marker",
         color: MEASURED,
-        label: labelMeas,
+        label: drtMode === "sample" ? t("drt.measuredCorrected") : labelMeas,
       });
     if (data.drtModel)
       s.push({
@@ -87,10 +98,10 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
         y: data.drtModel.gamma,
         kind: "line",
         color: MODEL,
-        label: labelModel,
+        label: drtMode === "sample" ? t("drt.modelSample") : labelModel,
       });
     return s;
-  }, [data.drtMeasured, data.drtModel, labelMeas, labelModel]);
+  }, [data.drtMeasured, data.drtModel, labelMeas, labelModel, drtMode, t]);
   const cap = pair(meas?.freq, dm?.cRe, model?.freq, dmod?.cRe, meas?.freq);
   const eps = pair(meas?.freq, dm?.epsRe, model?.freq, dmod?.epsRe, meas?.freq);
   const toMs = (a: ArrayLike<number> | undefined) => a && Array.from(a, (v) => v * 10);
@@ -175,12 +186,18 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
         )}
       </PlotCard>
       <PlotCard
-        title={t("plot.drt")}
-        name={`${name}_drt`}
-        csv={() => seriesCsv(drt, "tau/s", "gamma/Ohm")}
+        title={
+          <span title={t(`drt.${drtMode}Hint`)}>
+            {t("plot.drt")} · {t(`drt.${drtMode}`)}
+          </span>
+        }
+        name={`${name}_drt_${drtMode}`}
+        controls={onDrtMode && <DrtSwitch mode={drtMode} onChange={onDrtMode} />}
+        csv={() => seriesCsv(drt, "tau/s", `gamma_${drtMode}/Ohm`)}
       >
         {(ref) => (
           <Plot
+            key={drtMode}
             svgRef={ref}
             series={drt}
             x={{ label: "$τ$", unit: "s", scale: "log" }}
@@ -210,7 +227,7 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
         )}
       </PlotCard>
       <PlotCard
-        title={t("plot.permittivity")}
+        title={<span title={t("plot.permittivityHint")}>{t("plot.permittivity")}</span>}
         name={`${name}_permittivity`}
         csv={() => seriesCsv(eps, "f/Hz", "eps_r'")}
       >

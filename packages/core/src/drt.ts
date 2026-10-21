@@ -1,5 +1,7 @@
 import { solveLinear, zeros } from "./linalg.ts";
 
+export type DrtMode = "cell" | "sample";
+
 /**
  * Non-negative least squares on the normal equations (Bro & de Jong's fast
  * NNLS): minimise ‖A x − b‖² s.t. x ≥ 0, given AtA = AᵀA and Atb = Aᵀb.
