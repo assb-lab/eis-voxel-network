@@ -30,6 +30,11 @@ export const en = {
   "model.brush": "Brush",
   "model.undo": "Undo",
   "model.redo": "Redo",
+  "model.voidGb": "GB around voids",
+  "model.voidGbPending": "{n} faces around voids do not follow the GB-around-voids rule yet.",
+  "model.voidGbApply": "Apply",
+  "model.voidGbHint":
+    "When enabled and after every edit, put a grain boundary on each void–bulk face and remove those between voids. Faces towards the electrodes get none. When off, generation also skips pore lining.",
   "model.clear": "Clear",
   "model.electrodeTop": "Electrode (WE)",
   "model.electrodeBottom": "Electrode (CE)",

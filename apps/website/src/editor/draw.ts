@@ -191,12 +191,15 @@ export function drawModel(
   ctx.restore();
 
   // Grain boundaries on voxel faces (explicit, or implicit between k×k particles).
-  // Faces next to a void carry no boundary element and are drawn faded.
+  // Bulk–bulk and bulk–void faces carry a boundary element; other flagged faces
+  // (between voids or next to legacy GB cells) do not and are drawn faded.
   const k = Math.max(1, Math.round(o.cellsPerParticle));
   const e = s.edges;
   const lw = Math.max(1.5, cs * 0.14);
   const active = new Path2D();
   const inactive = new Path2D();
+  const live = (a: number, b: number) =>
+    (a === BULK && (b === BULK || b === VOID)) || (a === VOID && b === BULK);
   for (let y = 0; y < s.ny; y++)
     for (let x = 0; x < s.nx; x++) {
       const here = s.cells[y * s.nx + x];
@@ -205,7 +208,7 @@ export function drawModel(
         const explicit = e?.h[y * (s.nx - 1) + x] === 1;
         const implicit = o.autoGb && here === BULK && there === BULK && (x + 1) % k === 0;
         if (explicit || implicit) {
-          const path = here === BULK && there === BULK ? active : inactive;
+          const path = live(here, there) ? active : inactive;
           path.moveTo(gx + (x + 1) * cs, gy + y * cs);
           path.lineTo(gx + (x + 1) * cs, gy + (y + 1) * cs);
         }
@@ -215,7 +218,7 @@ export function drawModel(
         const explicit = e?.v[y * s.nx + x] === 1;
         const implicit = o.autoGb && here === BULK && there === BULK && (y + 1) % k === 0;
         if (explicit || implicit) {
-          const path = here === BULK && there === BULK ? active : inactive;
+          const path = live(here, there) ? active : inactive;
           path.moveTo(gx + x * cs, gy + (y + 1) * cs);
           path.lineTo(gx + (x + 1) * cs, gy + (y + 1) * cs);
         }

@@ -6,7 +6,8 @@ import { BULK, EPS0, GB, VOID, type ModelParams, type Structure, voxelSize } fro
  * Nodal network following Eckhardt et al., J. Electrochem. Soc. 168, 090516 (2021):
  * one node per voxel centre; the branch between two neighbouring nodes is the
  * series connection of the two half-voxel elements (plus a δ-thick grain
- * boundary when the voxels belong to different particles). Each element is an
+ * boundary when the voxels belong to different particles, or on a flagged
+ * bulk–void face). Each element is an
  * RC element with R = L/(σ a) and C = ε a / L; voids are pure capacitors
  * (Eckhardt et al., ACS Appl. Mater. Interfaces 2022).
  *
@@ -105,8 +106,16 @@ export function buildNetwork(
   const lc: number[] = [];
   const addLink = (x1: number, y1: number, x2: number, y2: number, vertical: boolean) => {
     const kinds = [halfKind(s, x1, y1, vertical), halfKind(s, x2, y2, vertical)];
-    const solid = cellAt(s, x1, y1) === BULK && cellAt(s, x2, y2) === BULK;
+    const c1 = cellAt(s, x1, y1);
+    const c2 = cellAt(s, x2, y2);
+    const solid = c1 === BULK && c2 === BULK;
     if (solid) solidLinks++;
+    // A boundary on a pore surface sits between the bulk half and the void capacitor.
+    if (
+      ((c1 === BULK && c2 === VOID) || (c1 === VOID && c2 === BULK)) &&
+      hasBoundary(s, x1, y1, x2, y2)
+    )
+      kinds.push(K_GB_IFACE);
     // δ-thick boundary on the shared face: drawn on the face, or between k×k particles.
     if (
       solid &&

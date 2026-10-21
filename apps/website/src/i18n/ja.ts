@@ -33,6 +33,11 @@ export const ja: Record<MessageKey, string> = {
   "model.brush": "ブラシ",
   "model.undo": "元に戻す",
   "model.redo": "やり直す",
+  "model.voidGb": "空隙の周囲に粒界",
+  "model.voidGbPending": "空隙の周囲で、粒界が未適用の境界が {n} 本あります。",
+  "model.voidGbApply": "適用",
+  "model.voidGbHint":
+    "オンにした時と編集するたびに、Void と Bulk の境界に粒界を付け、Void 同士の境界からは粒界を外します。電極側の境界には付けません。オフでは自動生成でも空隙を粒界で囲みません。",
   "model.clear": "クリア",
   "model.electrodeTop": "電極 (WE)",
   "model.electrodeBottom": "電極 (CE)",
