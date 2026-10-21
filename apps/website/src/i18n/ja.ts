@@ -259,7 +259,30 @@ export const ja: Record<MessageKey, string> = {
   "explain.solidFaces": "粒界のある Bulk|Bulk 面",
   "explain.poreFaces": "粒界のある Void|Bulk 面",
   "explain.facesValue": "{gb} / {all}",
-  "explain.limits": "5. 前提と限界",
+  "explain.rve": "5. 代表体積の確認",
+  "explain.rveText":
+    "グリッド全体と、縦横それぞれ半分の 4 つの象限（Nx/2 × Ny/2）を同じ換算で比べます。象限から全体への変化は Nx・Ny を 2 倍にしたときの変化に相当し、象限の間のばらつきは、描いた微細構造のどの部分を選んだかへの依存の大きさを示します。",
+  "explain.rveRun": "確認する",
+  "explain.rveRunning": "計算中…",
+  "explain.rveWindow": "領域",
+  "explain.rve.full": "全体",
+  "explain.rve.topLeft": "左上",
+  "explain.rve.topRight": "右上",
+  "explain.rve.bottomLeft": "左下",
+  "explain.rve.bottomRight": "右下",
+  "explain.rveNoPath": "導通なし",
+  "explain.rveChange": "象限 → 全体の変化",
+  "explain.rveSpread": "象限間のばらつき（変動係数）",
+  "explain.rveNa": "粒界なし",
+  "explain.rveOverall.ok": "収束しています: Nx・Ny を 2 倍にしても変化は 5% 以内です。",
+  "explain.rveOverall.fair": "境界的です: 5〜20% の変化があります。より大きいグリッドが安全です。",
+  "explain.rveOverall.poor":
+    "収束していません: 20% を超える変化があります（または導通しない象限があります）。グリッドや粒子数を増やしてください。",
+  "explain.rvePercolation":
+    "全体は導通しているのに、導通しない象限があります。伝導がパーコレーションで決まっていて、描いた部分への依存が強い状態です。",
+  "explain.rveHint":
+    "5% 以内: 収束、5〜20%: 境界的、20% 超: 未収束。規則粒子では、有限の端面（粒界が N−1 枚）だけでも σ_GB がサイズに依存します。端面補正でこの依存はなくなります。",
+  "explain.limits": "6. 前提と限界",
   "explain.limit2d":
     "2D: 断面は奥行き方向に一様な strip 構造を表すので、Void や接触点を 3D で回り込む経路はありません。",
   "explain.limitThin": "δ の素子は voxel の厚さの外に直列で加えます（薄層近似、δ ≪ d）。",
