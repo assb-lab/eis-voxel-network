@@ -347,6 +347,29 @@ export function deserialize(text: string): Project {
         throw new Error("Invalid fit result");
       // JSON encodes unavailable (NaN) standard errors as null.
       for (const k of PARAM_KEYS) if (r.stdErr[k] === null) r.stdErr[k] = NaN;
+      // Diagnostics are optional (older projects lack them); drop malformed ones.
+      const id = r.identifiability as { condition: unknown; degenerate: unknown } | undefined;
+      if (id !== undefined) {
+        const keySets =
+          Array.isArray(id?.degenerate) &&
+          id.degenerate.every(
+            (g: unknown) =>
+              Array.isArray(g) && g.every((k) => (PARAM_KEYS as readonly unknown[]).includes(k)),
+          );
+        if (keySets && (id.condition === null || typeof id.condition === "number"))
+          id.condition ??= Infinity;
+        else delete r.identifiability;
+      }
+      const areal = r.gbAreal as Record<string, { value: unknown; err: unknown }> | undefined;
+      if (areal !== undefined) {
+        const ok = ["rGbA", "cGbA"].every(
+          (k) =>
+            Number.isFinite(areal?.[k]?.value) &&
+            (areal[k].err === null || typeof areal[k].err === "number"),
+        );
+        if (ok) for (const k of ["rGbA", "cGbA"]) areal[k].err ??= NaN;
+        else delete r.gbAreal;
+      }
     }
     if (
       tab.underlay &&

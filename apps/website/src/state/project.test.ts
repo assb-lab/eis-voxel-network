@@ -42,6 +42,32 @@ describe("project validation and fit provenance", () => {
     expect(loaded.tabs[0].result?.stdErr.sigmaGb).toBeNaN();
     expect(loaded.tabs[0].result?.chi2).toBe(0.01);
   });
+  test("round trips fit diagnostics and drops malformed ones", () => {
+    const p = fixture();
+    p.tabs[0].result!.identifiability = {
+      condition: Infinity,
+      degenerate: [["delta", "sigmaGb", "epsGb"]],
+    };
+    p.tabs[0].result!.gbAreal = {
+      rGbA: { value: 1e-4, err: 2e-6 },
+      cGbA: { value: 0.13, err: NaN },
+    };
+    const r = deserialize(serialize(p)).tabs[0].result!;
+    expect(r.identifiability).toEqual({
+      condition: Infinity,
+      degenerate: [["delta", "sigmaGb", "epsGb"]],
+    });
+    expect(r.gbAreal?.rGbA).toEqual({ value: 1e-4, err: 2e-6 });
+    expect(r.gbAreal?.cGbA.err).toBeNaN();
+
+    const bad = JSON.parse(serialize(p));
+    bad.tabs[0].result.identifiability.degenerate = [["nope"]];
+    bad.tabs[0].result.gbAreal.rGbA.value = "x";
+    const r2 = deserialize(JSON.stringify(bad)).tabs[0].result!;
+    expect(r2.identifiability).toBeUndefined();
+    expect(r2.gbAreal).toBeUndefined();
+    expect(r2.chi2).toBe(0.01);
+  });
   test.each([
     "dimensions",
     "cells",

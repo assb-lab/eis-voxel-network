@@ -1,4 +1,10 @@
-import { logFrequencies, specValues, toModelParams, type ParamKey } from "@eis/core";
+import {
+  areaSpecificGb,
+  logFrequencies,
+  specValues,
+  toModelParams,
+  type ParamKey,
+} from "@eis/core";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
@@ -9,7 +15,7 @@ import { CATEGORICAL, sequential } from "../plot/palette.ts";
 import { Plot, type MarkerShape, type Series } from "../plot/Plot.tsx";
 import { PlotCard } from "../plot/PlotCard.tsx";
 import { formatSi } from "../plot/ticks.ts";
-import { META_BY_KEY, fmtNum } from "../state/params.ts";
+import { GB_AREAL, META_BY_KEY, fmtNum } from "../state/params.ts";
 import {
   setActive,
   tabTitle,
@@ -292,6 +298,20 @@ export function SummaryView({ project }: { project: Project }) {
         };
       },
     ),
+    ...(["rGbA", "cGbA"] as const).map((k) => {
+      const meta = GB_AREAL[k];
+      const value = (r: Row) => areaSpecificGb(specValues(r.tab.specs))[k] / meta.factor;
+      return {
+        head: `${meta.symbol} (${meta.unit})`,
+        get: (r: Row) => {
+          const e = r.tab.result?.gbAreal?.[k].err;
+          const val = fmtNum(value(r), 4);
+          if (e !== undefined && Number.isNaN(e)) return `${val} (${t("fit.undetermined")})`;
+          return e !== undefined && e > 0 ? `${val} ± ${fmtNum(e / meta.factor, 2)}` : val;
+        },
+        csv: (r: Row) => String(value(r)),
+      };
+    }),
     {
       head: "$σ$_{total} (mS cm⁻¹)",
       get: (r) => (r.sim ? fmtNum(r.sim.metrics.sigmaTotal * 10, 4) : "…"),

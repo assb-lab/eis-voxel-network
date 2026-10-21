@@ -95,6 +95,17 @@ export const META_BY_KEY = Object.fromEntries(PARAM_META.map((m) => [m.key, m]))
   ParamMeta
 >;
 
+/** Display units of the area-specific grain-boundary quantities (from SI). */
+export const GB_AREAL = {
+  rGbA: { symbol: "$r$_{GB}^{A}", unit: "Ω cm²", factor: 1e-4, label: "param.rGbA" },
+  cGbA: { symbol: "$c$_{GB}^{A}", unit: "µF cm⁻²", factor: 1e-2, label: "param.cGbA" },
+} as const;
+
+/** Symbol markup of a parameter list, e.g. "$δ$, $σ$_{GB}". */
+export function symbolList(keys: readonly ParamKey[]): string {
+  return keys.map((k) => META_BY_KEY[k].symbol).join(", ");
+}
+
 /** Default search bounds around a value. */
 export function defaultBounds(key: ParamKey, value: number): { min: number; max: number } {
   switch (key) {
