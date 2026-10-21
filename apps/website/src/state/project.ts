@@ -24,6 +24,13 @@ import type { Underlay } from "../editor/ModelEditor.tsx";
 import { validTransform } from "../editor/transform.ts";
 import { readStorage, writeStorage } from "../lib/storage.ts";
 import { defaultSpecs } from "./params.ts";
+import { isEmbeddedImage } from "../editor/image-source.ts";
+import {
+  checkSpectrumSize,
+  MAX_PRESSURE_TABS,
+  MAX_PROJECT_POINTS,
+  MAX_FIT_ITERATIONS,
+} from "./limits.ts";
 
 export interface MeasuredData {
   freq: number[];
@@ -224,6 +231,7 @@ export function validFitSettings(f: FitSettingsUi): boolean {
     f.fMin > f.fMax ||
     !Number.isInteger(f.maxIterations) ||
     f.maxIterations < 1 ||
+    f.maxIterations > MAX_FIT_ITERATIONS ||
     !["modulus", "unit", "proportional"].includes(f.weighting)
   );
 }
@@ -239,12 +247,15 @@ export function deserialize(text: string): Project {
   };
   if (!raw || !Array.isArray(raw.tabs) || raw.tabs.length === 0)
     throw new Error("Not a project file");
+  if (raw.tabs.length > MAX_PRESSURE_TABS)
+    throw new Error(`A project may contain at most ${MAX_PRESSURE_TABS} pressure tabs`);
   if (raw.version !== undefined && raw.version !== 1 && raw.version !== 2)
     throw new Error("Unsupported project version");
   // Version 1 had no processes: everything becomes the first loading.
   const processes: Process[] =
     raw.version === 2 && raw.processes !== undefined ? raw.processes : [newProcess()];
   if (!Array.isArray(processes) || processes.length === 0) throw new Error("Invalid processes");
+  if (processes.length > MAX_PRESSURE_TABS) throw new Error("Too many processes");
   const processIds = new Set<string>();
   for (const pr of processes) {
     if (
@@ -260,6 +271,7 @@ export function deserialize(text: string): Project {
     processIds.add(pr.id);
   }
   const ids = new Set<string>();
+  let totalPoints = 0;
   const tabs: PressureTab[] = raw.tabs.map((t) => {
     if (!t || typeof t !== "object") throw new Error("Invalid pressure tab");
     const base = newTab(Number(t.pressure) || 0, t.material);
@@ -331,6 +343,12 @@ export function deserialize(text: string): Project {
     if (tab.data !== null) {
       if (!tab.data || typeof tab.data !== "object") throw new Error("Invalid measured spectrum");
       const { freq, re, im, fileName } = tab.data;
+      if (Array.isArray(freq)) {
+        checkSpectrumSize(freq.length);
+        totalPoints += freq.length;
+        if (totalPoints > MAX_PROJECT_POINTS)
+          throw new Error(`A project may contain at most ${MAX_PROJECT_POINTS} spectrum points`);
+      }
       if (
         ![freq, re, im].every(Array.isArray) ||
         freq.length < 3 ||
@@ -383,7 +401,7 @@ export function deserialize(text: string): Project {
     }
     if (
       tab.underlay &&
-      (typeof tab.underlay.src !== "string" ||
+      (!isEmbeddedImage(tab.underlay.src) ||
         typeof tab.underlay.name !== "string" ||
         !Number.isFinite(tab.underlay.opacity) ||
         tab.underlay.opacity < 0 ||
@@ -566,8 +584,24 @@ function insertAfterProcess(
   return out;
 }
 
+export function spectrumPointCount(p: Project, exceptId?: string): number {
+  return p.tabs.reduce(
+    (sum, tab) => sum + (tab.id === exceptId ? 0 : (tab.data?.freq.length ?? 0)),
+    0,
+  );
+}
+
+/** Includes data copied when duplicating a tab or an entire process. */
+export function canAddTabs(p: Project, count = 1, points = 0): boolean {
+  return (
+    p.tabs.length + count <= MAX_PRESSURE_TABS &&
+    spectrumPointCount(p) + points <= MAX_PROJECT_POINTS
+  );
+}
+
 export function addTab(): void {
   setProject((p) => {
+    if (!canAddTabs(p)) return p;
     const pid = currentProcessId(p);
     const proc = p.processes.find((x) => x.id === pid);
     const last = tabsOf(p, pid).at(-1);
@@ -582,6 +616,7 @@ export function addTab(): void {
 /** Append the next process (loading → unloading → next loading), starting from the last tab. */
 export function addProcess(): void {
   setProject((p) => {
+    if (!canAddTabs(p)) return p;
     const prev = p.processes.at(-1);
     const { kind, cycle } = nextProcessKind(prev);
     const proc = newProcess(kind, cycle);
@@ -609,6 +644,9 @@ export function duplicateProcess(id: string): void {
   setProject((p) => {
     const index = p.processes.findIndex((pr) => pr.id === id);
     if (index < 0) return p;
+    const originals = tabsOf(p, id);
+    const points = originals.reduce((sum, tab) => sum + (tab.data?.freq.length ?? 0), 0);
+    if (!canAddTabs(p, originals.length, points)) return p;
     const source = p.processes[index];
     const process: Process = {
       ...source,
@@ -670,6 +708,7 @@ export function duplicateTab(id: string): void {
     const i = p.tabs.findIndex((t) => t.id === id);
     if (i < 0) return p;
     const src = p.tabs[i];
+    if (!canAddTabs(p, 1, src.data?.freq.length ?? 0)) return p;
     const copy: PressureTab = {
       ...structuredClone({ ...src, underlay: null }),
       underlay: src.underlay,

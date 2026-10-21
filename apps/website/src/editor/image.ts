@@ -1,5 +1,6 @@
 import { BULK, GB, VOID, type Structure } from "@eis/core";
 import UTIF from "utif";
+import { isEmbeddedImage } from "./image-source.ts";
 import { drawTransformed, type ImageTransform } from "./transform.ts";
 
 /** Largest edge kept for underlay images (keeps projects small enough to save). */
@@ -22,6 +23,7 @@ function readAsDataUrl(file: Blob): Promise<string> {
 }
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
+  if (!isEmbeddedImage(src)) return Promise.reject(new Error("Only an embedded image is allowed"));
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
@@ -47,7 +49,43 @@ async function tiffToDataUrl(file: File): Promise<string> {
   const buf = await readAsArrayBuffer(file);
   const ifds = UTIF.decode(buf);
   if (!ifds.length) throw new Error("No image in TIFF");
-  UTIF.decodeImage(buf, ifds[0]);
+  const page = ifds[0];
+  // UTIF fills width/height in decodeImage, after allocating its pixel buffer.
+  // Read the IFD tags first so even the decoder never sees unbounded dimensions.
+  const widthTag = (page.t256 as number[] | undefined)?.[0];
+  const heightTag = (page.t257 as number[] | undefined)?.[0];
+  const validSize = (w: number | undefined, h: number | undefined) =>
+    Number.isSafeInteger(w) &&
+    Number.isSafeInteger(h) &&
+    w! > 0 &&
+    h! > 0 &&
+    w! <= 16384 &&
+    h! <= 16384 &&
+    w! * h! <= 16_000_000;
+  if (!validSize(widthTag, heightTag))
+    throw new Error(
+      "TIFF dimensions must be positive, at most 16384 per edge and 16 million pixels",
+    );
+  const bits = page.t258 as number[] | undefined;
+  const samples = (page.t277 as number[] | undefined)?.[0] ?? 1;
+  if (
+    (bits && (bits.length > 8 || !bits.every((b) => Number.isInteger(b) && b > 0 && b <= 64))) ||
+    !Number.isInteger(samples) ||
+    samples < 1 ||
+    samples > 8
+  )
+    throw new Error("Unsupported TIFF sample layout");
+  const bitsPerPixel = bits ? Math.min(32, bits[0]) * bits.length : samples;
+  const boundedBuffer = (w: number, h: number) =>
+    Math.ceil((w * bitsPerPixel) / 8) * h <= 128 * 1024 * 1024;
+  if (!boundedBuffer(widthTag!, heightTag!)) throw new Error("TIFF decoded pixels exceed 128 MiB");
+  if (
+    page.t322 !== undefined &&
+    (!validSize((page.t322 as number[])[0], (page.t323 as number[] | undefined)?.[0]) ||
+      !boundedBuffer((page.t322 as number[])[0], (page.t323 as number[])[0]))
+  )
+    throw new Error("TIFF dimensions for a tile exceed the image limits");
+  UTIF.decodeImage(buf, page);
   const rgba = UTIF.toRGBA8(ifds[0]);
   const { width, height } = ifds[0];
   const src = document.createElement("canvas");
@@ -63,10 +101,19 @@ async function tiffToDataUrl(file: File): Promise<string> {
 
 /** Load jpg / png / svg / tiff into a (possibly downscaled) data URL. */
 export async function loadImageFile(file: File): Promise<string> {
+  if (file.size > 64 * 1024 * 1024) throw new Error("Image files must be at most 64 MiB");
   const name = file.name.toLowerCase();
   if (file.type === "image/tiff" || name.endsWith(".tif") || name.endsWith(".tiff"))
     return tiffToDataUrl(file);
-  const url = await readAsDataUrl(file);
+  // Some file pickers leave MIME empty; retain support for the advertised extensions.
+  const mime = name.endsWith(".svg")
+    ? "image/svg+xml"
+    : name.endsWith(".png")
+      ? "image/png"
+      : /\.jpe?g$/.test(name)
+        ? "image/jpeg"
+        : file.type;
+  const url = await readAsDataUrl(new Blob([file], { type: mime }));
   if (file.type === "image/svg+xml" || name.endsWith(".svg")) return url;
   const img = await loadImage(url);
   if (Math.max(img.naturalWidth, img.naturalHeight) <= MAX_EDGE) return url;

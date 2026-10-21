@@ -75,7 +75,13 @@ export async function exportPng(svg: SVGSVGElement, name: string, dpi = 600): Pr
 
 /** CSV of all series (x, y columns per series). */
 export function csvCell(value: string): string {
-  return `"${value.replaceAll('"', '""')}"`;
+  // Quoting alone does not stop spreadsheet formula evaluation. Keep signed
+  // numeric measurements intact, but force formula-like text to a literal cell.
+  const numeric = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value);
+  // Control characters may precede a formula in imported labels.
+  // eslint-disable-next-line no-control-regex
+  const literal = !numeric && /^[\s\u0000-\u001f]*[=+@-]/.test(value) ? `'${value}` : value;
+  return `"${literal.replaceAll('"', '""')}"`;
 }
 
 export function seriesCsv(

@@ -145,3 +145,78 @@ describe("UI-accepted values round-trip", () => {
     expect(() => deserialize(serialize(p))).not.toThrow();
   });
 });
+
+describe("untrusted project inputs", () => {
+  test.each([
+    "https://example.invalid/tracker.png",
+    "http://127.0.0.1:9876/probe",
+    "//example.invalid/a.png",
+    "/local.png",
+    "blob:https://example.invalid/a",
+    "data:text/html;base64,PHN2Zz4=",
+  ])("rejects an external or non-image underlay: %s", (src) => {
+    const p = newProject();
+    p.tabs[0].underlay = { src, name: "image", visible: true, opacity: 0.5, front: true };
+    expect(() => deserialize(serialize(p))).toThrow("Invalid underlay image");
+  });
+  test.each(["png", "jpeg", "svg+xml"])("keeps embedded %s underlays", (mime) => {
+    const p = newProject();
+    const src = `data:image/${mime};base64,PHN2Zz4=`;
+    p.tabs[0].underlay = { src, name: "image", visible: true, opacity: 0.5, front: true };
+    expect(deserialize(serialize(p)).tabs[0].underlay?.src).toBe(src);
+  });
+  test("rejects too many tabs before processing their contents", () => {
+    const raw = JSON.parse(serialize(newProject()));
+    raw.tabs = Array(65).fill(null);
+    expect(() => deserialize(JSON.stringify(raw))).toThrow("64 pressure tabs");
+  });
+  test("accepts 500 iterations but rejects a saved value above the UI limit", () => {
+    const p = newProject();
+    p.tabs[0].fit.maxIterations = 500;
+    expect(deserialize(serialize(p)).tabs[0].fit.maxIterations).toBe(500);
+    p.tabs[0].fit.maxIterations = 501;
+    expect(() => deserialize(serialize(p))).toThrow("Invalid fit settings");
+  });
+  test("rejects oversized spectra before simulation", () => {
+    const p = newProject();
+    p.tabs[0].data = {
+      freq: Array(2049).fill(1),
+      re: Array(2049).fill(1),
+      im: Array(2049).fill(-1),
+      fileName: "large.csv",
+    };
+    expect(() => deserialize(serialize(p))).toThrow("2048");
+  });
+});
+
+test("point and tab budgets also hold when duplicating or adding in the UI", async () => {
+  vi.useFakeTimers();
+  const { newTab, addTab, addProcess, duplicateTab, duplicateProcess } =
+    await import("./project.ts");
+  const p = newProject();
+  p.tabs = Array.from({ length: 64 }, () => newTab(10, "llzo", p.processes[0].id));
+  p.active = p.tabs[0].id;
+  setProject(p);
+  addTab();
+  addProcess();
+  duplicateTab(p.active);
+  duplicateProcess(p.processes[0].id);
+  expect(getProject()).toBe(p);
+  expect(deserialize(serialize(p)).tabs).toHaveLength(64);
+  p.tabs = p.tabs.slice(0, 8);
+  for (const tab of p.tabs)
+    tab.data = {
+      freq: Array(2048).fill(1),
+      re: Array(2048).fill(1),
+      im: Array(2048).fill(-1),
+      fileName: "limit.csv",
+    };
+  expect(deserialize(serialize(p)).tabs).toHaveLength(8);
+  setProject(p);
+  duplicateTab(p.active);
+  duplicateProcess(p.processes[0].id);
+  expect(getProject()).toBe(p);
+  const raw = JSON.parse(serialize(p));
+  raw.tabs.push({ ...raw.tabs[0], id: "extra" });
+  expect(() => deserialize(JSON.stringify(raw))).toThrow("16384 spectrum points");
+});

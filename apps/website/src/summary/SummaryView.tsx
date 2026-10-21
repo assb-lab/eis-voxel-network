@@ -69,7 +69,10 @@ function useSummary(
       tabs.map((t) =>
         simulateAsync({
           structure: t.structure,
-          params: toModelParams(specValues(t.specs), t),
+          params: toModelParams(specValues(t.specs), {
+            ...t,
+            endCorrection: effectiveEndCorrection(t),
+          }),
           freq: t.data?.freq ?? DEFAULT_FREQ,
           measured: t.data,
           lambda: t.drtLambda,
