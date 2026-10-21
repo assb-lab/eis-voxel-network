@@ -23,6 +23,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { useT } from "../i18n/index.ts";
 import { readStorage, writeStorage } from "../lib/storage.ts";
 import { ExpandBackdrop, ExpandButton, useExpanded } from "../lib/expand.tsx";
+import { registerEditor } from "./bus.ts";
 import { useThemePref } from "../lib/theme.ts";
 import { downloadBlob, downloadText } from "../plot/export.ts";
 import { drawModel, geometry, hitCell, themePalette, toGrid } from "./draw.ts";
@@ -44,6 +45,8 @@ import type { Underlay } from "@eis/project";
 export type { Underlay } from "@eis/project";
 
 export interface ModelEditorProps {
+  /** Tab id: makes the editor reachable for programmatic edits (editor/bus.ts). */
+  tabId?: string;
   endCorrection?: boolean;
   /** Physical grain size D_p [m], to show the voxel size a generation will set. */
   particleSize?: number;
@@ -321,6 +324,26 @@ export function ModelEditor(props: ModelEditorProps) {
     onChange(next.s, next.k && props.cellsPerParticle === next.k.from ? next.k.to : undefined);
     bump((v) => v + 1);
   }, [structure, onChange, props.cellsPerParticle]);
+
+  // Programmatic edits (e.g. WebMCP) use this editor's commit and history.
+  useEffect(() => {
+    if (!props.tabId) return;
+    return registerEditor({
+      tabId: props.tabId,
+      structure,
+      commit: (next) => commit(next),
+      undo: () => {
+        if (!past.current.length) return false;
+        undo();
+        return true;
+      },
+      redo: () => {
+        if (!future.current.length) return false;
+        redo();
+        return true;
+      },
+    });
+  }, [props.tabId, structure, commit, undo, redo]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

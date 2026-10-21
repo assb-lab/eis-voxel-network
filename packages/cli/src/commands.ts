@@ -1,7 +1,6 @@
 import {
   PARAM_KEYS,
   computeDrt,
-  countCells,
   fitGlobal,
   fitImpedance,
   logFrequencies,
@@ -11,8 +10,6 @@ import {
   simulate,
   specValues,
   toModelParams,
-  voxelSize,
-  contactFraction,
   type FitProgress,
   type GlobalFitProgress,
   type ModelParams,
@@ -21,11 +18,12 @@ import {
   type Spectrum,
 } from "@eis/core";
 import {
-  SUMMARY,
   MAX_SPECTRUM_POINTS,
   defaultModes,
+  findTab,
+  fittedTabPatch,
+  summarizeProject,
   deserialize,
-  effectiveEndCorrection,
   globalTab,
   individualSsr,
   serialize,
@@ -105,27 +103,13 @@ export async function loadProject(io: Io, path: string): Promise<Project> {
   }
 }
 
-/** Tab by id, by 1-based position, or by pressure in MPa when unique; default: the active tab. */
+/** Tab by id, 1-based position or unique pressure (see findTab); default: the active tab. */
 export function selectTab(p: Project, spec: string | undefined): PressureTab {
-  if (spec === undefined) return p.tabs.find((t) => t.id === p.active) ?? p.tabs[0];
-  const byId = p.tabs.find((t) => t.id === spec);
-  if (byId) return byId;
-  if (/^\d+$/.test(spec)) {
-    const n = Number(spec);
-    if (n >= 1 && n <= p.tabs.length) return p.tabs[n - 1];
+  try {
+    return findTab(p, spec);
+  } catch (err) {
+    throw new UsageError((err as Error).message);
   }
-  const m = /^(\d+(?:\.\d+)?)\s*(?:mpa)?$/i.exec(spec);
-  if (m) {
-    const hits = p.tabs.filter((t) => t.pressure === Number(m[1]));
-    if (hits.length === 1) return hits[0];
-    if (hits.length > 1)
-      throw new UsageError(
-        `Pressure ${m[1]} MPa matches ${hits.length} tabs; use an id or index: ${hits.map((t) => t.id).join(", ")}`,
-      );
-  }
-  throw new UsageError(
-    `No tab "${spec}". Tabs: ${p.tabs.map((t, i) => `${i + 1}=${t.id} (${tabTitle(t)})`).join(", ")}`,
-  );
 }
 
 function num(opts: Options, key: keyof Options, fallback?: number): number | undefined {
@@ -241,68 +225,7 @@ function needData(tab: PressureTab): NonNullable<PressureTab["data"]> {
 // ---------- Commands ----------
 
 function inspect(ctx: Context) {
-  const p = ctx.project;
-  const tabs = p.tabs.map((t, i) => {
-    const params = tabModelParams(t);
-    const cells = countCells(t.structure);
-    return {
-      index: i + 1,
-      id: t.id,
-      process: t.processId,
-      pressureMPa: t.pressure,
-      label: t.label,
-      material: t.material,
-      grid: {
-        nx: t.structure.nx,
-        ny: t.structure.ny,
-        voxelSize: voxelSize(params),
-        cells,
-      },
-      model: {
-        cellsPerParticle: t.cellsPerParticle,
-        autoGb: t.autoGb,
-        useCpe: t.useCpe,
-        endCorrection: { set: !!t.endCorrection, applied: effectiveEndCorrection(t) },
-        electrodes: t.electrodes
-          ? Object.fromEntries(
-              (["top", "bottom"] as const).map((s) => [
-                s,
-                {
-                  contactFraction: contactFraction(t.electrodes![s]),
-                  gap: t.electrodes![s].gap,
-                  epsGap: t.electrodes![s].eps,
-                  mask: t.electrodes![s].mask.join(""),
-                },
-              ]),
-            )
-          : null,
-      },
-      params: t.specs,
-      data: t.data
-        ? {
-            file: t.data.fileName,
-            points: t.data.freq.length,
-            fMin: Math.min(...t.data.freq),
-            fMax: Math.max(...t.data.freq),
-          }
-        : null,
-      fitSettings: t.fit,
-      drtLambda: t.drtLambda,
-      result: t.result
-        ? { chi2: t.result.chi2, converged: t.result.converged, at: t.result.at }
-        : null,
-    };
-  });
-  return toJson({
-    meta: meta(ctx),
-    project: {
-      name: p.name,
-      version: p.version,
-      active: p.active === SUMMARY ? null : p.active,
-      processes: p.processes,
-      tabs,
-    },
-  });
+  return toJson({ meta: meta(ctx), project: summarizeProject(ctx.project) });
 }
 
 /** Whole-cell and sample spectra exactly as the app computes them. */
@@ -410,9 +333,8 @@ async function fitCmd(ctx: Context) {
       ...ctx.project,
       tabs: ctx.project.tabs.map((t) => {
         if (t.id !== tab.id) return t;
-        const specs = { ...t.specs };
-        for (const k of PARAM_KEYS) specs[k] = { ...specs[k], value: result.values[k] };
-        return { ...t, specs, result: { ...result, start, metrics, at } };
+        // The same update the app makes when a fit finishes.
+        return { ...t, ...fittedTabPatch(t, tab, result, metrics, start, at) };
       }),
     };
     await ctx.io.writeText(ctx.opts.write, serialize(project));

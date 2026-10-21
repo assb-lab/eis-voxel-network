@@ -14,8 +14,8 @@ import { formatSi } from "../plot/ticks.ts";
 import {
   tabFrequencies,
   effectiveEndCorrection,
+  fittedTabPatch,
   tabModelOptions,
-  sameFitInputs,
   tabTitle,
   updateTab,
   type PressureTab,
@@ -99,16 +99,9 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     cancelRef.current = job.cancel;
     job.promise
       .then(({ result, metrics }) => {
-        updateTab(tab.id, (cur) => {
-          if (!sameFitInputs(cur, tab)) return {};
-          const specs = { ...cur.specs };
-          for (const k of Object.keys(result.values) as (keyof typeof specs)[])
-            specs[k] = { ...specs[k], value: result.values[k] };
-          return {
-            specs,
-            result: { ...result, start, metrics, at: new Date().toISOString() },
-          };
-        });
+        updateTab(tab.id, (cur) =>
+          fittedTabPatch(cur, tab, result, metrics, start, new Date().toISOString()),
+        );
       })
       .catch((e: Error) => {
         if (e.message !== "cancelled") setFitError(e.message);
@@ -165,6 +158,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
         <div data-tour="editor">
           <ModelEditor
             key={tab.id}
+            tabId={tab.id}
             structure={tab.structure}
             onChange={(s: Structure, cellsPerParticle?: number) =>
               updateTab(tab.id, (cur) => ({

@@ -567,3 +567,51 @@ export function individualSsr(tab: PressureTab): number | null {
   const p = Object.keys(r.stdErr).length;
   return r.chi2 * Math.max(1, 2 * r.points - p);
 }
+
+// ---------- Lookups and fit results (app, CLI and WebMCP) ----------
+
+/**
+ * A tab by id, by 1-based position, or by pressure in MPa ("150" / "150MPa")
+ * when only one tab has it; without a spec, the active tab.
+ */
+export function findTab(p: Project, spec?: string): PressureTab {
+  if (spec === undefined || spec === "") return p.tabs.find((t) => t.id === p.active) ?? p.tabs[0];
+  const byId = p.tabs.find((t) => t.id === spec);
+  if (byId) return byId;
+  if (/^\d+$/.test(spec)) {
+    const n = Number(spec);
+    if (n >= 1 && n <= p.tabs.length) return p.tabs[n - 1];
+  }
+  const m = /^(\d+(?:\.\d+)?)\s*(?:mpa)?$/i.exec(spec);
+  if (m) {
+    const hits = p.tabs.filter((t) => t.pressure === Number(m[1]));
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1)
+      throw new Error(
+        `Pressure ${m[1]} MPa matches ${hits.length} tabs; use an id or index: ${hits.map((t) => t.id).join(", ")}`,
+      );
+  }
+  throw new Error(
+    `No tab "${spec}". Tabs: ${p.tabs.map((t, i) => `${i + 1}=${t.id} (${tabTitle(t)})`).join(", ")}`,
+  );
+}
+
+/**
+ * Store a finished fit in a tab: fitted values into the specs and the result
+ * with its start values. Nothing changes when the fit inputs were edited since
+ * `before` (the tab the fit started from).
+ */
+export function fittedTabPatch(
+  cur: PressureTab,
+  before: PressureTab,
+  result: FitResult,
+  metrics: Macroscopic | null,
+  start: Record<ParamKey, number>,
+  at: string,
+): Partial<PressureTab> {
+  if (!sameFitInputs(cur, before)) return {};
+  const specs = { ...cur.specs };
+  for (const k of Object.keys(result.values) as ParamKey[])
+    specs[k] = { ...specs[k], value: result.values[k] };
+  return { specs, result: { ...result, start, metrics, at } };
+}
