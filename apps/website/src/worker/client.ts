@@ -1,123 +1,285 @@
-import type { FitProgress } from "@eis/core";
 import {
-  runFit,
-  runSimulate,
+  fitImpedanceAsync,
+  toModelParams,
+  type DrtResult,
+  type FitProgress,
+  type ModelParams,
+  type Structure,
+} from "@eis/core";
+import {
+  TaskCache,
+  runTask,
+  withSeries,
+  type DrtTask,
+  type ExtrasOut,
+  type ExtrasTask,
   type FitDone,
   type FitRequest,
   type SimulateRequest,
   type SimulateResult,
+  type SpectrumOut,
+  type SpectrumTask,
+  type Task,
 } from "./compute.ts";
 import ComputeWorker from "./compute.worker.ts?worker&inline";
 
-type Message = SimulateRequest | FitRequest;
+/*
+ * A pool of compute workers. Spectra are split by frequency and fits spread
+ * the points of each optimiser batch over the pool, so the work runs on as
+ * many cores as the browser offers. If workers cannot start (e.g. blob
+ * workers from opaque origins), tasks run on the main thread one at a time.
+ */
 
-type Pending = {
-  msg: Message;
+type Job = {
+  task: Task;
+  group: number;
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
-  onProgress?: (p: FitProgress) => void;
-  timer?: ReturnType<typeof setTimeout>;
 };
 
-/** Workers can fail to start (e.g. blob workers from opaque origins); then compute inline. */
-let workersBroken = false;
+type Slot = { worker: Worker; busy: Job | null; keys: Set<number> };
 
-/** A worker with request/response matching; falls back to the main thread if workers are unavailable. */
-class Channel {
-  private worker: Worker | null = null;
-  private pending = new Map<number, Pending>();
-  private seq = 0;
-
-  private inline(id: number): void {
-    const p = this.pending.get(id);
-    if (!p) return;
-    p.timer = setTimeout(() => {
-      if (!this.pending.has(id)) return;
-      try {
-        p.resolve(
-          p.msg.type === "simulate"
-            ? runSimulate(p.msg)
-            : runFit(p.msg, p.onProgress ?? (() => {})),
-        );
-      } catch (err) {
-        p.reject(err as Error);
-      } finally {
-        this.pending.delete(id);
-      }
-    }, 0);
+/** Stable cache keys for structure objects (structures are replaced, never mutated). */
+const keys = new WeakMap<Structure, number>();
+let nextKey = 1;
+function keyOf(s: Structure): number {
+  let k = keys.get(s);
+  if (k === undefined) {
+    k = nextKey++;
+    keys.set(s, k);
   }
+  return k;
+}
 
-  private ensure(): Worker | null {
-    if (this.worker) return this.worker;
-    if (workersBroken) return null;
+export function poolSize(): number {
+  const cores = typeof navigator !== "undefined" ? navigator.hardwareConcurrency || 4 : 4;
+  return Math.min(12, Math.max(1, cores - 1));
+}
+
+class Pool {
+  private slots: Slot[] = [];
+  private queue: Job[] = [];
+  private broken = false;
+  private inlineCache = new TaskCache();
+  private inlineBusy = false;
+  readonly size = poolSize();
+
+  private start(): void {
+    if (this.slots.length || this.broken) return;
     try {
-      this.worker = new ComputeWorker();
-      this.worker.onmessage = (e: MessageEvent<{ id: number; type: string; payload: unknown }>) => {
-        const p = this.pending.get(e.data.id);
-        if (!p) return;
-        if (e.data.type === "progress") p.onProgress?.(e.data.payload as FitProgress);
-        else {
-          this.pending.delete(e.data.id);
-          if (e.data.type === "error") p.reject(new Error(String(e.data.payload)));
-          else p.resolve(e.data.payload);
-        }
-      };
-      this.worker.onerror = () => {
-        // Fall back to the main thread for this and all later requests.
-        workersBroken = true;
-        this.worker?.terminate();
-        this.worker = null;
-        for (const id of this.pending.keys()) this.inline(id);
-      };
+      for (let i = 0; i < this.size; i++) {
+        const slot: Slot = { worker: new ComputeWorker(), busy: null, keys: new Set() };
+        slot.worker.onmessage = (e: MessageEvent<{ type: string; payload: unknown }>) => {
+          const job = slot.busy;
+          slot.busy = null;
+          if (job) {
+            if (e.data.type === "error") job.reject(new Error(String(e.data.payload)));
+            else job.resolve(e.data.payload);
+          }
+          this.pump();
+        };
+        slot.worker.onerror = () => this.fail();
+        this.slots.push(slot);
+      }
     } catch {
-      this.worker = null;
-      workersBroken = true;
+      this.fail();
     }
-    return this.worker;
   }
 
-  request<T>(msg: Message, onProgress?: (p: FitProgress) => void): Promise<T> {
-    const w = this.ensure();
-    const id = ++this.seq;
+  /** Workers are unavailable: run everything, including running jobs, on the main thread. */
+  private fail(): void {
+    if (this.broken) return;
+    this.broken = true;
+    for (const slot of this.slots) {
+      if (slot.busy) this.queue.unshift(slot.busy);
+      slot.worker.terminate();
+    }
+    this.slots = [];
+    this.pump();
+  }
+
+  private send(slot: Slot, job: Job): void {
+    const t = job.task;
+    // Ship the structure only the first time this worker sees it.
+    let msg: Task = t;
+    if (t.type !== "drt" && t.structure) {
+      if (slot.keys.has(t.key)) msg = { ...t, structure: undefined };
+      else slot.keys.add(t.key);
+    }
+    slot.busy = job;
+    slot.worker.postMessage({ id: 0, task: msg });
+  }
+
+  private pump(): void {
+    if (this.broken) {
+      if (this.inlineBusy || !this.queue.length) return;
+      this.inlineBusy = true;
+      setTimeout(() => {
+        const job = this.queue.shift();
+        if (job)
+          try {
+            job.resolve(runTask(job.task, this.inlineCache));
+          } catch (err) {
+            job.reject(err as Error);
+          }
+        this.inlineBusy = false;
+        this.pump();
+      }, 0);
+      return;
+    }
+    for (const slot of this.slots) {
+      if (!this.queue.length) return;
+      if (!slot.busy) this.send(slot, this.queue.shift()!);
+    }
+  }
+
+  run<T>(task: Task, group: number): Promise<T> {
+    this.start();
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { msg, resolve: resolve as (v: unknown) => void, reject, onProgress });
-      if (!w) this.inline(id);
-      else {
-        try {
-          w.postMessage({ ...msg, id });
-        } catch (err) {
-          this.pending.delete(id);
-          reject(err as Error);
-        }
-      }
+      this.queue.push({ task, group, resolve: resolve as (v: unknown) => void, reject });
+      this.pump();
     });
   }
 
-  terminate(): void {
-    this.worker?.terminate();
-    this.worker = null;
-    for (const p of this.pending.values()) {
-      clearTimeout(p.timer);
-      p.reject(new Error("cancelled"));
-    }
-    this.pending.clear();
+  /** Drop the queued jobs of a group; running ones finish and are ignored by the caller. */
+  cancel(group: number): void {
+    const keep: Job[] = [];
+    for (const job of this.queue)
+      if (job.group === group) job.reject(new Error("cancelled"));
+      else keep.push(job);
+    this.queue = keep;
   }
 }
 
-const simChannel = new Channel();
+let pool: Pool | null = null;
+const getPool = () => (pool ??= new Pool());
+let nextGroup = 1;
 
-export function simulateAsync(req: Omit<SimulateRequest, "type">): Promise<SimulateResult> {
-  return simChannel.request<SimulateResult>({ type: "simulate", ...req });
+/** Contiguous frequency chunks (at least two points each). */
+function chunks(freq: number[], n: number): number[][] {
+  const k = Math.max(1, Math.min(n, Math.ceil(freq.length / 2)));
+  const size = Math.ceil(freq.length / k);
+  const out: number[][] = [];
+  for (let i = 0; i < freq.length; i += size) out.push(freq.slice(i, i + size));
+  return out;
 }
 
-/** Run a fit in its own worker so it can be cancelled by terminating it. */
+/** Spectra of several parameter sets for one structure, spread over the pool. */
+async function spectra(
+  structure: Structure,
+  params: ModelParams[],
+  freq: number[],
+  group: number,
+  sampleOnly = false,
+): Promise<SpectrumOut[]> {
+  const p = getPool();
+  const key = keyOf(structure);
+  // About three tasks per worker, so cores of different speed (performance /
+  // efficiency) balance the load instead of waiting for the slowest chunk.
+  const parts = chunks(freq, Math.max(1, Math.ceil((3 * p.size) / params.length)));
+  const out = await Promise.all(
+    params.map((prm) =>
+      Promise.all(
+        parts.map((f) =>
+          p.run<SpectrumOut>(
+            { type: "spectrum", key, structure, params: prm, freq: f, sampleOnly } as SpectrumTask,
+            group,
+          ),
+        ),
+      ),
+    ),
+  );
+  return out.map((pieces) => ({
+    re: pieces.flatMap((z) => z.re),
+    im: pieces.flatMap((z) => z.im),
+  }));
+}
+
+export async function simulateAsync(req: Omit<SimulateRequest, "type">): Promise<SimulateResult> {
+  const p = getPool();
+  const group = nextGroup++;
+  const drtMode = req.drtMode ?? "cell";
+  const extras = p.run<ExtrasOut>(
+    {
+      type: "extras",
+      key: keyOf(req.structure),
+      structure: req.structure,
+      params: req.params,
+      measured: req.measured,
+      lambda: req.lambda,
+      currentAt: req.currentAt,
+      drtMode,
+    } as ExtrasTask,
+    group,
+  );
+  // Compute the sample directly: subtracting a huge CPE from the model total
+  // would lose small sample features to cancellation.
+  const [sample] = await spectra(req.structure, [req.params], req.freq, group, true);
+  const model = withSeries(req.params, req.freq, sample);
+  const source = drtMode === "sample" ? { freq: req.freq, ...sample } : model;
+  const drtModel = p.run<DrtResult>(
+    { type: "drt", freq: source.freq, re: source.re, im: source.im, lambda: req.lambda } as DrtTask,
+    group,
+  );
+  const [x, d] = await Promise.all([extras, drtModel]);
+  return {
+    drtMode,
+    model,
+    drtModel: d,
+    drtMeasured: x.drtMeasured,
+    metrics: x.metrics,
+    current: x.current,
+  };
+}
+
+/** Run a fit with its model evaluations spread over the pool; `cancel` stops it. */
 export function fitAsync(
   req: Omit<FitRequest, "type">,
   onProgress: (p: FitProgress) => void,
 ): { promise: Promise<FitDone>; cancel: () => void } {
-  const ch = new Channel();
-  const promise = ch
-    .request<FitDone>({ type: "fit", ...req }, onProgress)
-    .finally(() => ch.terminate());
-  return { promise, cancel: () => ch.terminate() };
+  const group = nextGroup++;
+  let cancelled = false;
+  let rejectOuter: (e: Error) => void = () => {};
+  const promise = new Promise<FitDone>((resolve, reject) => {
+    rejectOuter = reject;
+    // Start after the caller has the handle, so a cancel right away wins.
+    setTimeout(() => {
+      if (cancelled) return;
+      fitImpedanceAsync(
+        req.specs,
+        req.opts,
+        req.data,
+        req.settings,
+        (params, freq) => spectra(req.structure, params, freq, group),
+        { onProgress: (prog) => !cancelled && onProgress(prog), shouldStop: () => cancelled },
+      )
+        .then(async (result) => {
+          if (cancelled) return;
+          const { metrics } = await getPool().run<ExtrasOut>(
+            {
+              type: "extras",
+              key: keyOf(req.structure),
+              structure: req.structure,
+              params: toModelParams(result.values, req.opts),
+              measured: null,
+              lambda: 1,
+              currentAt: null,
+              drtMode: "cell",
+            } as ExtrasTask,
+            group,
+          );
+          if (!cancelled) resolve({ result, metrics });
+        })
+        .catch((err: Error) => !cancelled && reject(err));
+    }, 0);
+  });
+  return {
+    promise,
+    cancel: () => {
+      if (cancelled) return;
+      cancelled = true;
+      getPool().cancel(group);
+      rejectOuter(new Error("cancelled"));
+    },
+  };
 }
