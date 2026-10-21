@@ -70,3 +70,57 @@ describe("processes", () => {
     expect(() => deserialize(JSON.stringify(q))).toThrow();
   });
 });
+
+test("returning from summary restores the last pressure tab of a process", async () => {
+  const { SUMMARY, setActive, setActiveProcess } = await import("./project.ts");
+  setProject(newProject());
+  addTab();
+  const { active, activeProcess } = getProject();
+  setActive(SUMMARY);
+  setActiveProcess(activeProcess);
+  expect(getProject().active).toBe(active);
+});
+
+test("a complete process duplicates independently and preserves the active pressure", async () => {
+  const { duplicateProcess, setActiveProcess, updateTab } = await import("./project.ts");
+  setProject(newProject());
+  addTab();
+  const source = getProject();
+  const sourceProcess = source.processes[0];
+  updateTab(source.active, {
+    data: { freq: [100, 10, 1], re: [1, 2, 3], im: [-1, -2, -3], fileName: "test.csv" },
+  });
+  duplicateProcess(sourceProcess.id);
+  const project = getProject();
+  expect(project.processes).toHaveLength(2);
+  expect(project.tabs).toHaveLength(4);
+  const copy = project.processes[1];
+  const originals = tabsOf(project, sourceProcess.id);
+  const copies = tabsOf(project, copy.id);
+  expect(project.active).toBe(copies[1].id);
+  expect(copy).toMatchObject({ kind: sourceProcess.kind, cycle: sourceProcess.cycle });
+  expect(copies.map((t) => t.pressure)).toEqual(originals.map((t) => t.pressure));
+  expect(copies[1].data).toEqual(originals[1].data);
+  copies[1].data!.re[0] = 999;
+  copies[1].specs.sigmaBulk.value = 123;
+  const originalCell = originals[1].structure.cells[0];
+  copies[1].structure.cells[0] = (originalCell + 1) % 3;
+  expect(originals[1].data!.re[0]).toBe(1);
+  expect(originals[1].specs.sigmaBulk.value).not.toBe(123);
+  expect(originals[1].structure.cells[0]).toBe(originalCell);
+  const roundTrip = deserialize(serialize(getProject()));
+  expect(roundTrip.processes).toHaveLength(2);
+  expect(roundTrip.tabs).toHaveLength(4);
+  setActiveProcess(sourceProcess.id);
+  expect(getProject().active).toBe(source.active);
+});
+
+test("adding a process also remembers the pressure left behind", async () => {
+  const { setActiveProcess } = await import("./project.ts");
+  setProject(newProject());
+  addTab();
+  const source = getProject();
+  addProcess();
+  setActiveProcess(source.activeProcess);
+  expect(getProject().active).toBe(source.active);
+});

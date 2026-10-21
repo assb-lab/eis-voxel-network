@@ -24,6 +24,8 @@ export interface Series {
   kind: "marker" | "line";
   color: string;
   label?: string;
+  /** Data-series name for export when the visual legend is grouped separately. */
+  exportLabel?: string;
   marker?: MarkerShape;
   filled?: boolean;
   dash?: string;

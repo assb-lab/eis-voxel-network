@@ -108,6 +108,12 @@ textarea {
   flex-direction: column;
 }
 
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -115,9 +121,6 @@ textarea {
   padding: 8px 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  z-index: 20;
   flex-wrap: wrap;
 }
 
@@ -131,6 +134,10 @@ textarea {
 .brand img {
   width: 26px;
   height: 26px;
+}
+
+.brand > div {
+  min-width: 0;
 }
 
 .brand h1 {
@@ -460,9 +467,6 @@ label.inline.grow input[type="range"] {
   padding: 6px 16px 0;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 49px;
-  z-index: 15;
 }
 
 .tab-row {
