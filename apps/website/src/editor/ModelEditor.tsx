@@ -22,6 +22,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { readStorage, writeStorage } from "../lib/storage.ts";
+import { ExpandBackdrop, ExpandButton, useExpanded } from "../lib/expand.tsx";
 import { useThemePref } from "../lib/theme.ts";
 import { downloadBlob, downloadText } from "../plot/export.ts";
 import { drawModel, geometry, hitCell, themePalette, toGrid } from "./draw.ts";
@@ -119,6 +120,7 @@ export function ModelEditor(props: ModelEditorProps) {
   const { structure, onChange, underlay } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const cardRef = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(480);
   const [tool, setTool] = useState<Tool>("pen");
   const [paint, setPaint] = useState<number>(VOID);
@@ -152,13 +154,20 @@ export function ModelEditor(props: ModelEditorProps) {
   const past = useRef<{ s: Structure; k?: number }[]>([]);
   const future = useRef<{ s: Structure; k?: number }[]>([]);
   const [, bump] = useState(0);
+  const [expanded, setExpanded] = useExpanded(cardRef);
+  /** Height left for the canvas in the expanded view (the card fills the window). */
+  const [roomHeight, setRoomHeight] = useState(0);
 
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    const measure = () => {
+      setWidth(el.clientWidth);
+      setRoomHeight(el.clientHeight);
+    };
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setWidth(el.clientWidth);
+    measure();
     return () => ro.disconnect();
   }, []);
 
@@ -175,8 +184,13 @@ export function ModelEditor(props: ModelEditorProps) {
   }, [underlay?.src]);
 
   const geo = useMemo(
-    () => geometry(structure, width, Math.min(620, Math.max(320, width * 1.1))),
-    [structure, width],
+    () =>
+      geometry(
+        structure,
+        width,
+        expanded ? Math.max(320, roomHeight) : Math.min(620, Math.max(320, width * 1.1)),
+      ),
+    [structure, width, expanded, roomHeight],
   );
 
   const labels = useMemo(
@@ -306,6 +320,8 @@ export function ModelEditor(props: ModelEditorProps) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      const modal = target?.closest('[aria-modal="true"]');
+      if (modal && modal !== cardRef.current) return;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "z") {
@@ -504,414 +520,440 @@ export function ModelEditor(props: ModelEditorProps) {
     );
 
   return (
-    <section className="card model-card">
-      <h2>
-        {t("model.title")}
-        <span className="spacer" />
-        <button
-          type="button"
-          className="btn small"
-          onClick={exportFigure}
-          title={t("export.svgHint")}
-        >
-          SVG
-        </button>
-        <button type="button" className="btn small" onClick={exportPng}>
-          PNG
-        </button>
-      </h2>
+    <>
+      {expanded && <ExpandBackdrop onClose={() => setExpanded(false)} />}
+      <section
+        ref={cardRef}
+        className={`card model-card ${expanded ? "expanded" : ""}`}
+        role={expanded ? "dialog" : undefined}
+        aria-modal={expanded || undefined}
+        aria-label={expanded ? t("model.title") : undefined}
+        tabIndex={expanded ? -1 : undefined}
+      >
+        <h2>
+          {t("model.title")}
+          <span className="spacer" />
+          <button
+            type="button"
+            className="btn small"
+            onClick={exportFigure}
+            title={t("export.svgHint")}
+          >
+            SVG
+          </button>
+          <button type="button" className="btn small" onClick={exportPng}>
+            PNG
+          </button>
+          <ExpandButton expanded={expanded} onChange={setExpanded} />
+        </h2>
 
-      <div className="editor-toolbar">
-        <div className="segmented" role="group" aria-label={t("model.material")}>
-          {TYPES.map((c) => (
-            <button
-              key={c}
-              type="button"
-              aria-pressed={paint === c}
-              onClick={() => {
-                setPaint(c);
-                if (isBoundaryPaint(c) && tool === "fill") setTool("pen");
-              }}
-              title={`${typeLabel(c)} (${typeKey(c)})`}
-            >
-              <span
-                className={`swatch swatch-${c === GB_ADD ? "edge" : c === GB_ERASE ? "erase" : c}`}
-              />
-              {typeLabel(c)}
-            </button>
-          ))}
-        </div>
-        <div className="segmented" role="group" aria-label={t("model.tool")}>
-          {(["pen", "rect", "fill"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={tool === k}
-              disabled={k === "fill" && isBoundaryPaint(paint)}
-              onClick={() => setTool(k)}
-              title={`${t(`model.tool.${k}`)} (${k[0].toUpperCase()})`}
-            >
-              {t(`model.tool.${k}`)}
-            </button>
-          ))}
-        </div>
-        {tool === "rect" && paint === GB_ADD && (
-          <div className="segmented" role="group" aria-label={t("model.rectFaces")}>
-            {(["outline", "all"] as const).map((m) => (
+        <div className="editor-toolbar">
+          <div className="segmented" role="group" aria-label={t("model.material")}>
+            {TYPES.map((c) => (
               <button
-                key={m}
+                key={c}
                 type="button"
-                aria-pressed={rectFaces === m}
-                onClick={() => setRectFaces(m)}
-                title={t(`model.rectFaces.${m}Hint`)}
+                aria-pressed={paint === c}
+                onClick={() => {
+                  setPaint(c);
+                  if (isBoundaryPaint(c) && tool === "fill") setTool("pen");
+                }}
+                title={`${typeLabel(c)} (${typeKey(c)})`}
               >
-                {t(`model.rectFaces.${m}`)}
+                <span
+                  className={`swatch swatch-${c === GB_ADD ? "edge" : c === GB_ERASE ? "erase" : c}`}
+                />
+                {typeLabel(c)}
               </button>
             ))}
           </div>
-        )}
-        {tool === "pen" && !isBoundaryPaint(paint) && (
-          <label className="inline">
-            {t("model.brush")}
-            <select value={brush} onChange={(e) => setBrush(Number(e.target.value))}>
-              {[1, 2, 3, 5].map((n) => (
-                <option key={n} value={n}>
-                  {n}×{n}
-                </option>
+          <div className="segmented" role="group" aria-label={t("model.tool")}>
+            {(["pen", "rect", "fill"] as const).map((k) => (
+              <button
+                key={k}
+                type="button"
+                aria-pressed={tool === k}
+                disabled={k === "fill" && isBoundaryPaint(paint)}
+                onClick={() => setTool(k)}
+                title={`${t(`model.tool.${k}`)} (${k[0].toUpperCase()})`}
+              >
+                {t(`model.tool.${k}`)}
+              </button>
+            ))}
+          </div>
+          {tool === "rect" && paint === GB_ADD && (
+            <div className="segmented" role="group" aria-label={t("model.rectFaces")}>
+              {(["outline", "all"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  aria-pressed={rectFaces === m}
+                  onClick={() => setRectFaces(m)}
+                  title={t(`model.rectFaces.${m}Hint`)}
+                >
+                  {t(`model.rectFaces.${m}`)}
+                </button>
               ))}
-            </select>
-          </label>
-        )}
-        <button
-          type="button"
-          className="btn small"
-          onClick={undo}
-          disabled={!past.current.length}
-          title="Ctrl/⌘+Z"
-        >
-          ↶ {t("model.undo")}
-        </button>
-        <button
-          type="button"
-          className="btn small"
-          onClick={redo}
-          disabled={!future.current.length}
-          title="Ctrl/⌘+Shift+Z"
-        >
-          ↷ {t("model.redo")}
-        </button>
-        <label className="inline" title={t("model.voidGbHint")}>
-          <input
-            type="checkbox"
-            checked={voidGb}
-            onChange={(e) => toggleVoidGb(e.target.checked)}
-          />
-          {t("model.voidGb")}
-        </label>
-      </div>
-
-      <div className="editor-canvas" ref={wrapRef}>
-        <canvas
-          ref={canvasRef}
-          onPointerDown={onDown}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={onUp}
-          onPointerLeave={() => setHover(null)}
-          aria-label={t("model.title")}
-        />
-      </div>
-
-      {isBoundaryPaint(paint) && <p className="hint small muted">{t("model.gbDrawHint")}</p>}
-      {voidPending > 0 && (
-        <div className="subpanel legacy-gb">
-          <span className="small">{t("model.voidGbPending", { n: voidPending })}</span>
+            </div>
+          )}
+          {tool === "pen" && !isBoundaryPaint(paint) && (
+            <label className="inline">
+              {t("model.brush")}
+              <select value={brush} onChange={(e) => setBrush(Number(e.target.value))}>
+                {[1, 2, 3, 5].map((n) => (
+                  <option key={n} value={n}>
+                    {n}×{n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <button
             type="button"
-            className="btn small primary"
-            onClick={() => commit({ edges: voidBoundaries(structure) })}
+            className="btn small"
+            onClick={undo}
+            disabled={!past.current.length}
+            title="Ctrl/⌘+Z"
           >
-            {t("model.voidGbApply")}
+            ↶ {t("model.undo")}
           </button>
-        </div>
-      )}
-      {counts.gb > 0 && (
-        <div className="subpanel legacy-gb">
-          <span className="small">{t("model.legacyGb", { n: counts.gb })}</span>
           <button
             type="button"
-            className="btn small primary"
-            onClick={() => {
-              const c = convertGbCells(structure);
-              commit({ cells: c.cells, edges: c.edges });
-            }}
+            className="btn small"
+            onClick={redo}
+            disabled={!future.current.length}
+            title="Ctrl/⌘+Shift+Z"
           >
-            {t("model.convertGb")}
+            ↷ {t("model.redo")}
           </button>
-        </div>
-      )}
-      <div className="editor-stats small">
-        <span>
-          <span className="swatch swatch-0" /> {t("model.bulk")} {pct(counts.bulk)}
-        </span>
-        <span title={t("model.gbFacesHint")}>
-          <span className="swatch swatch-edge" /> {t("model.gb")}{" "}
-          {faces.faces ? `${((100 * faces.gb) / faces.faces).toFixed(1)}%` : "—"}
-        </span>
-        <span>
-          <span className="swatch swatch-2" /> {t("model.void")} {pct(counts.void)}
-        </span>
-        {hover && (
-          <span className="muted">
-            ({hover.x}, {hover.y}) {typeLabel(structure.cells[hover.y * structure.nx + hover.x])}
-          </span>
-        )}
-      </div>
-
-      <div className="editor-row">
-        <label className="inline">
-          N<sub>x</sub>
-          <input
-            type="number"
-            min={2}
-            max={MAX_GRID}
-            value={structure.nx}
-            onChange={(e) => setSize(Number(e.target.value), structure.ny)}
-            style={{ width: 56 }}
-          />
-        </label>
-        <label className="inline">
-          N<sub>y</sub>
-          <input
-            type="number"
-            min={2}
-            max={MAX_GRID}
-            value={structure.ny}
-            onChange={(e) => setSize(structure.nx, Number(e.target.value))}
-            style={{ width: 56 }}
-          />
-        </label>
-        <button
-          type="button"
-          className="btn small"
-          onClick={() =>
-            commit({
-              cells: new Uint8Array(total).fill(BULK),
-              edges: emptyEdges(structure.nx, structure.ny),
-            })
-          }
-        >
-          {t("model.clear")}
-        </button>
-        <button
-          type="button"
-          className={`btn small ${showGen ? "active" : ""}`}
-          onClick={() => setShowGen(!showGen)}
-        >
-          {t("model.generator")}
-        </button>
-      </div>
-
-      {showGen && (
-        <div className="subpanel">
-          <label className="inline">
-            {t("model.gen.grain")}
-            <input
-              type="number"
-              min={1}
-              max={20}
-              value={gen.grain}
-              onChange={(e) =>
-                setGen({
-                  ...gen,
-                  grain: Math.min(20, Math.max(1, Math.round(Number(e.target.value)) || 1)),
-                })
-              }
-              style={{ width: 52 }}
-            />
-          </label>
-          <label className="inline">
+          <label className="inline" title={t("model.voidGbHint")}>
             <input
               type="checkbox"
-              checked={gen.gbLines}
-              onChange={(e) => setGen({ ...gen, gbLines: e.target.checked })}
+              checked={voidGb}
+              onChange={(e) => toggleVoidGb(e.target.checked)}
             />
-            {t("model.gen.gbLines")}
+            {t("model.voidGb")}
           </label>
-          <label className="inline">
-            {t("model.gen.voidFraction")}
-            <input
-              type="number"
-              min={0}
-              max={90}
-              step={1}
-              value={Math.round(gen.voidFraction * 100)}
-              onChange={(e) => setGen({ ...gen, voidFraction: Number(e.target.value) / 100 })}
-              style={{ width: 52 }}
-            />
-            %
-          </label>
-          <label className="inline">
-            {t("model.gen.cluster")}
-            <input
-              type="number"
-              min={1}
-              max={30}
-              value={gen.voidCluster}
-              onChange={(e) => setGen({ ...gen, voidCluster: Math.max(1, Number(e.target.value)) })}
-              style={{ width: 52 }}
-            />
-          </label>
-          <label className="inline">
-            {t("model.gen.seed")}
-            <input
-              type="number"
-              value={gen.seed}
-              onChange={(e) => setGen({ ...gen, seed: Number(e.target.value) })}
-              style={{ width: 60 }}
-            />
-          </label>
-          <button type="button" className="btn small primary" onClick={generate}>
-            {t("model.gen.run")}
-          </button>
-          <p className="hint small muted">{t("model.gen.hint")}</p>
         </div>
-      )}
 
-      <div className="editor-row underlay">
-        <label className="btn small file-btn">
-          {t("model.image.load")}
-          <input
-            type="file"
-            accept={IMAGE_ACCEPT}
-            onChange={(e) => {
-              void onImage(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </label>
-        {underlay && (
-          <>
-            <span className="muted small ellipsis" title={underlay.name}>
-              {underlay.name}
-            </span>
-            <label className="inline">
-              <input
-                type="checkbox"
-                checked={underlay.visible}
-                onChange={(e) => props.onUnderlayChange({ ...underlay, visible: e.target.checked })}
-              />
-              {t("model.image.show")}
-            </label>
-            <label className="inline grow">
-              {t("model.image.opacity")}
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(underlay.opacity * 100)}
-                onChange={(e) =>
-                  props.onUnderlayChange({ ...underlay, opacity: Number(e.target.value) / 100 })
-                }
-              />
-              <span className="num">{Math.round(underlay.opacity * 100)}%</span>
-            </label>
-            <div className="segmented" role="group">
+        <div className="editor-body">
+          <div className="editor-canvas" ref={wrapRef}>
+            <canvas
+              ref={canvasRef}
+              onPointerDown={onDown}
+              onPointerMove={onMove}
+              onPointerUp={onUp}
+              onPointerCancel={onUp}
+              onPointerLeave={() => setHover(null)}
+              aria-label={t("model.title")}
+            />
+          </div>
+          <div className="editor-side">
+            {isBoundaryPaint(paint) && <p className="hint small muted">{t("model.gbDrawHint")}</p>}
+            {voidPending > 0 && (
+              <div className="subpanel legacy-gb">
+                <span className="small">{t("model.voidGbPending", { n: voidPending })}</span>
+                <button
+                  type="button"
+                  className="btn small primary"
+                  onClick={() => commit({ edges: voidBoundaries(structure) })}
+                >
+                  {t("model.voidGbApply")}
+                </button>
+              </div>
+            )}
+            {counts.gb > 0 && (
+              <div className="subpanel legacy-gb">
+                <span className="small">{t("model.legacyGb", { n: counts.gb })}</span>
+                <button
+                  type="button"
+                  className="btn small primary"
+                  onClick={() => {
+                    const c = convertGbCells(structure);
+                    commit({ cells: c.cells, edges: c.edges });
+                  }}
+                >
+                  {t("model.convertGb")}
+                </button>
+              </div>
+            )}
+            <div className="editor-stats small">
+              <span>
+                <span className="swatch swatch-0" /> {t("model.bulk")} {pct(counts.bulk)}
+              </span>
+              <span title={t("model.gbFacesHint")}>
+                <span className="swatch swatch-edge" /> {t("model.gb")}{" "}
+                {faces.faces ? `${((100 * faces.gb) / faces.faces).toFixed(1)}%` : "—"}
+              </span>
+              <span>
+                <span className="swatch swatch-2" /> {t("model.void")} {pct(counts.void)}
+              </span>
+              {hover && (
+                <span className="muted">
+                  ({hover.x}, {hover.y}){" "}
+                  {typeLabel(structure.cells[hover.y * structure.nx + hover.x])}
+                </span>
+              )}
+            </div>
+
+            <div className="editor-row">
+              <label className="inline">
+                N<sub>x</sub>
+                <input
+                  type="number"
+                  min={2}
+                  max={MAX_GRID}
+                  value={structure.nx}
+                  onChange={(e) => setSize(Number(e.target.value), structure.ny)}
+                  style={{ width: 56 }}
+                />
+              </label>
+              <label className="inline">
+                N<sub>y</sub>
+                <input
+                  type="number"
+                  min={2}
+                  max={MAX_GRID}
+                  value={structure.ny}
+                  onChange={(e) => setSize(structure.nx, Number(e.target.value))}
+                  style={{ width: 56 }}
+                />
+              </label>
               <button
                 type="button"
-                aria-pressed={underlay.front}
-                onClick={() => props.onUnderlayChange({ ...underlay, front: true })}
+                className="btn small"
+                onClick={() =>
+                  commit({
+                    cells: new Uint8Array(total).fill(BULK),
+                    edges: emptyEdges(structure.nx, structure.ny),
+                  })
+                }
               >
-                {t("model.image.front")}
+                {t("model.clear")}
               </button>
               <button
                 type="button"
-                aria-pressed={!underlay.front}
-                onClick={() => props.onUnderlayChange({ ...underlay, front: false })}
+                className={`btn small ${showGen ? "active" : ""}`}
+                onClick={() => setShowGen(!showGen)}
               >
-                {t("model.image.back")}
+                {t("model.generator")}
               </button>
             </div>
-            <button
-              type="button"
-              className={`btn small ${showAdjust ? "active" : ""}`}
-              onClick={() => setShowAdjust(!showAdjust)}
-            >
-              {t("model.image.adjust")}
-            </button>
-            <button
-              type="button"
-              className={`btn small ${showTrace ? "active" : ""}`}
-              onClick={() => setShowTrace(!showTrace)}
-            >
-              {t("model.trace")}
-            </button>
-            <button
-              type="button"
-              className="btn small"
-              onClick={() => props.onUnderlayChange(null)}
-            >
-              {t("model.image.remove")}
-            </button>
-          </>
-        )}
-      </div>
-      {error && <p className="error small">{error}</p>}
-      {underlay && showAdjust && (
-        <ImageAdjust
-          src={underlay.src}
-          transform={underlay.transform ?? IDENTITY}
-          onChange={(transform) => props.onUnderlayChange({ ...underlay, transform })}
-          onClose={() => setShowAdjust(false)}
-        />
-      )}
 
-      {underlay && showTrace && (
-        <div className="subpanel">
-          <label className="inline grow">
-            {t("model.trace.void")}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(trace.voidBelow * 100)}
-              onChange={(e) => {
-                const v = Number(e.target.value) / 100;
-                setTrace({ ...trace, voidBelow: v, gbBelow: Math.max(v, trace.gbBelow) });
-              }}
-            />
-            <span className="num">{Math.round(trace.voidBelow * 100)}</span>
-          </label>
-          <label className="inline grow">
-            {t("model.trace.gb")}
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={Math.round(trace.gbBelow * 100)}
-              onChange={(e) =>
-                setTrace({
-                  ...trace,
-                  gbBelow: Math.max(trace.voidBelow, Number(e.target.value) / 100),
-                })
-              }
-            />
-            <span className="num">{Math.round(trace.gbBelow * 100)}</span>
-          </label>
-          <label className="inline">
-            <input
-              type="checkbox"
-              checked={trace.invert}
-              onChange={(e) => setTrace({ ...trace, invert: e.target.checked })}
-            />
-            {t("model.trace.invert")}
-          </label>
-          <button type="button" className="btn small primary" onClick={() => void applyTrace()}>
-            {t("model.trace.apply")}
-          </button>
-          <p className="hint small muted">{t("model.trace.hint")}</p>
+            {showGen && (
+              <div className="subpanel">
+                <label className="inline">
+                  {t("model.gen.grain")}
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={gen.grain}
+                    onChange={(e) =>
+                      setGen({
+                        ...gen,
+                        grain: Math.min(20, Math.max(1, Math.round(Number(e.target.value)) || 1)),
+                      })
+                    }
+                    style={{ width: 52 }}
+                  />
+                </label>
+                <label className="inline">
+                  <input
+                    type="checkbox"
+                    checked={gen.gbLines}
+                    onChange={(e) => setGen({ ...gen, gbLines: e.target.checked })}
+                  />
+                  {t("model.gen.gbLines")}
+                </label>
+                <label className="inline">
+                  {t("model.gen.voidFraction")}
+                  <input
+                    type="number"
+                    min={0}
+                    max={90}
+                    step={1}
+                    value={Math.round(gen.voidFraction * 100)}
+                    onChange={(e) => setGen({ ...gen, voidFraction: Number(e.target.value) / 100 })}
+                    style={{ width: 52 }}
+                  />
+                  %
+                </label>
+                <label className="inline">
+                  {t("model.gen.cluster")}
+                  <input
+                    type="number"
+                    min={1}
+                    max={30}
+                    value={gen.voidCluster}
+                    onChange={(e) =>
+                      setGen({ ...gen, voidCluster: Math.max(1, Number(e.target.value)) })
+                    }
+                    style={{ width: 52 }}
+                  />
+                </label>
+                <label className="inline">
+                  {t("model.gen.seed")}
+                  <input
+                    type="number"
+                    value={gen.seed}
+                    onChange={(e) => setGen({ ...gen, seed: Number(e.target.value) })}
+                    style={{ width: 60 }}
+                  />
+                </label>
+                <button type="button" className="btn small primary" onClick={generate}>
+                  {t("model.gen.run")}
+                </button>
+                <p className="hint small muted">{t("model.gen.hint")}</p>
+              </div>
+            )}
+
+            <div className="editor-row underlay">
+              <label className="btn small file-btn">
+                {t("model.image.load")}
+                <input
+                  type="file"
+                  accept={IMAGE_ACCEPT}
+                  onChange={(e) => {
+                    void onImage(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {underlay && (
+                <>
+                  <span className="muted small ellipsis" title={underlay.name}>
+                    {underlay.name}
+                  </span>
+                  <label className="inline">
+                    <input
+                      type="checkbox"
+                      checked={underlay.visible}
+                      onChange={(e) =>
+                        props.onUnderlayChange({ ...underlay, visible: e.target.checked })
+                      }
+                    />
+                    {t("model.image.show")}
+                  </label>
+                  <label className="inline grow">
+                    {t("model.image.opacity")}
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={Math.round(underlay.opacity * 100)}
+                      onChange={(e) =>
+                        props.onUnderlayChange({
+                          ...underlay,
+                          opacity: Number(e.target.value) / 100,
+                        })
+                      }
+                    />
+                    <span className="num">{Math.round(underlay.opacity * 100)}%</span>
+                  </label>
+                  <div className="segmented" role="group">
+                    <button
+                      type="button"
+                      aria-pressed={underlay.front}
+                      onClick={() => props.onUnderlayChange({ ...underlay, front: true })}
+                    >
+                      {t("model.image.front")}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={!underlay.front}
+                      onClick={() => props.onUnderlayChange({ ...underlay, front: false })}
+                    >
+                      {t("model.image.back")}
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className={`btn small ${showAdjust ? "active" : ""}`}
+                    onClick={() => setShowAdjust(!showAdjust)}
+                  >
+                    {t("model.image.adjust")}
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn small ${showTrace ? "active" : ""}`}
+                    onClick={() => setShowTrace(!showTrace)}
+                  >
+                    {t("model.trace")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn small"
+                    onClick={() => props.onUnderlayChange(null)}
+                  >
+                    {t("model.image.remove")}
+                  </button>
+                </>
+              )}
+            </div>
+            {error && <p className="error small">{error}</p>}
+            {underlay && showAdjust && (
+              <ImageAdjust
+                src={underlay.src}
+                transform={underlay.transform ?? IDENTITY}
+                onChange={(transform) => props.onUnderlayChange({ ...underlay, transform })}
+                onClose={() => setShowAdjust(false)}
+              />
+            )}
+
+            {underlay && showTrace && (
+              <div className="subpanel">
+                <label className="inline grow">
+                  {t("model.trace.void")}
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(trace.voidBelow * 100)}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) / 100;
+                      setTrace({ ...trace, voidBelow: v, gbBelow: Math.max(v, trace.gbBelow) });
+                    }}
+                  />
+                  <span className="num">{Math.round(trace.voidBelow * 100)}</span>
+                </label>
+                <label className="inline grow">
+                  {t("model.trace.gb")}
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    value={Math.round(trace.gbBelow * 100)}
+                    onChange={(e) =>
+                      setTrace({
+                        ...trace,
+                        gbBelow: Math.max(trace.voidBelow, Number(e.target.value) / 100),
+                      })
+                    }
+                  />
+                  <span className="num">{Math.round(trace.gbBelow * 100)}</span>
+                </label>
+                <label className="inline">
+                  <input
+                    type="checkbox"
+                    checked={trace.invert}
+                    onChange={(e) => setTrace({ ...trace, invert: e.target.checked })}
+                  />
+                  {t("model.trace.invert")}
+                </label>
+                <button
+                  type="button"
+                  className="btn small primary"
+                  onClick={() => void applyTrace()}
+                >
+                  {t("model.trace.apply")}
+                </button>
+                <p className="hint small muted">{t("model.trace.hint")}</p>
+              </div>
+            )}
+          </div>
         </div>
-      )}
-    </section>
+      </section>
+    </>
   );
 }

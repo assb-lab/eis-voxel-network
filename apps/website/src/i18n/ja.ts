@@ -193,6 +193,8 @@ export const ja: Record<MessageKey, string> = {
   "fit.iterations": "反復 {n} 回",
   "fit.revert": "初期値に戻す",
   "fit.stdErr": "標準誤差 (1σ)",
+  "expand.open": "拡大表示（Esc で戻る）",
+  "expand.close": "拡大表示を閉じる（Esc）",
   "fit.undetermined": "未決定",
   "fit.undeterminedHint": "同じ組の他のパラメータも自由なため、スペクトルからは決まりません。",
   "fit.condition": "条件数 {k}",

@@ -192,6 +192,8 @@ export const en = {
   "fit.iterations": "{n} iterations",
   "fit.revert": "Revert to start values",
   "fit.stdErr": "Standard error (1σ)",
+  "expand.open": "Enlarge (Esc to close)",
+  "expand.close": "Close the enlarged view (Esc)",
   "fit.undetermined": "not determined",
   "fit.undeterminedHint":
     "The spectrum cannot determine this parameter while the others in its set are free.",
