@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { loadImage } from "./image.ts";
-import { IDENTITY, type ImageTransform } from "./transform.ts";
+import { boundedCrop, IDENTITY, type ImageTransform } from "./transform.ts";
 
 const PREVIEW_W = 340;
 const PREVIEW_H = 240;
@@ -49,7 +49,8 @@ function Slider({
         value={Number(value.toFixed(2))}
         onChange={(e) => {
           const v = Number(e.target.value);
-          if (Number.isFinite(v)) onChange(v);
+          if (e.target.value.trim() && Number.isFinite(v))
+            onChange(Math.min(max, Math.max(min, v)));
         }}
       />
       <span className="muted">{unit}</span>
@@ -80,7 +81,9 @@ export function ImageAdjust({
 
   useEffect(() => {
     let alive = true;
-    void loadImage(src).then((i) => alive && setImg(i));
+    void loadImage(src)
+      .then((i) => alive && setImg(i))
+      .catch(() => alive && setImg(null));
     return () => {
       alive = false;
     };
@@ -124,17 +127,15 @@ export function ImageAdjust({
   const toImage = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return {
-      x: clamp01((e.clientX - r.left - fit.x) / fit.w),
-      y: clamp01((e.clientY - r.top - fit.y) / fit.h),
+      x: clamp01((((e.clientX - r.left) * PREVIEW_W) / r.width - fit.x) / fit.w),
+      y: clamp01((((e.clientY - r.top) * PREVIEW_H) / r.height - fit.y) / fit.h),
     };
   };
 
   const set = (patch: Partial<ImageTransform>) => onChange({ ...transform, ...patch });
   const setCrop = (c: Crop) => {
     // Keep a minimum size and stay inside the image.
-    const w = Math.max(0.01, Math.min(c.w, 1 - c.x));
-    const h = Math.max(0.01, Math.min(c.h, 1 - c.y));
-    set({ crop: { x: clamp01(c.x), y: clamp01(c.y), w, h } });
+    set({ crop: boundedCrop(c) });
   };
 
   const pct = (v: number) => Math.round(v * 1000) / 10;
@@ -161,7 +162,7 @@ export function ImageAdjust({
       <canvas
         ref={canvasRef}
         className="adjust-preview"
-        style={{ width: PREVIEW_W, height: PREVIEW_H }}
+        style={{ width: PREVIEW_W, maxWidth: "100%", height: "auto" }}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = toImage(e);
@@ -179,6 +180,7 @@ export function ImageAdjust({
           });
         }}
         onPointerUp={() => (drag.current = null)}
+        onPointerCancel={() => (drag.current = null)}
       />
       <div className="adjust-crop">
         {(["x", "y", "w", "h"] as const).map((k) => (
@@ -193,7 +195,8 @@ export function ImageAdjust({
               value={pct(transform.crop[k])}
               onChange={(e) => {
                 const v = Number(e.target.value);
-                if (Number.isFinite(v)) setCrop({ ...transform.crop, [k]: v / 100 });
+                if (e.target.value.trim() && Number.isFinite(v))
+                  setCrop({ ...transform.crop, [k]: v / 100 });
               }}
             />
             %

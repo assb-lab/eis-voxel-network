@@ -366,6 +366,8 @@ export function deserialize(text: string): Project {
 // ---------- Store ----------
 
 const listeners = new Set<() => void>();
+/** Last pressure opened in each process, including departures through Summary or new processes. */
+const lastTabOf = new Map<string, string>();
 export const BACKUP_KEY = "eis-voxel.project.backup";
 
 /** Set when the autosaved project could not be loaded; its text is kept under BACKUP_KEY. */
@@ -407,7 +409,13 @@ export function getProject(): Project {
 }
 
 export function setProject(next: Project | ((p: Project) => Project)): void {
+  const previous = state.tabs.find((t) => t.id === state.active);
+  if (previous) lastTabOf.set(previous.processId, previous.id);
   state = typeof next === "function" ? next(state) : next;
+  const active = state.tabs.find((t) => t.id === state.active);
+  if (active) lastTabOf.set(active.processId, active.id);
+  for (const id of lastTabOf.keys())
+    if (!state.processes.some((p) => p.id === id)) lastTabOf.delete(id);
   scheduleSave();
   listeners.forEach((l) => l());
 }
@@ -459,13 +467,8 @@ export function setActive(id: string): void {
   }));
 }
 
-/** Last tab opened in each process, to return to it when switching processes. */
-const lastTabOf = new Map<string, string>();
-
 export function setActiveProcess(processId: string): void {
   setProject((p) => {
-    const cur = p.tabs.find((t) => t.id === p.active);
-    if (cur) lastTabOf.set(cur.processId, cur.id);
     const own = tabsOf(p, processId);
     const remembered = own.find((t) => t.id === lastTabOf.get(processId));
     const tab = remembered ?? own[0];
@@ -534,6 +537,37 @@ export function updateProcess(id: string, patch: Partial<Omit<Process, "id">>): 
     ...p,
     processes: p.processes.map((x) => (x.id === id ? { ...x, ...patch } : x)),
   }));
+}
+
+/** Duplicate a complete sweep with independent pressure data, fits and model settings. */
+export function duplicateProcess(id: string): void {
+  setProject((p) => {
+    const index = p.processes.findIndex((pr) => pr.id === id);
+    if (index < 0) return p;
+    const source = p.processes[index];
+    const process: Process = {
+      ...source,
+      id: newProcess(source.kind, source.cycle).id,
+      label: source.label ? `${source.label} (copy)` : "",
+    };
+    const copies = tabsOf(p, id).map((tab) => ({
+      ...structuredClone(tab),
+      id: newId(),
+      processId: process.id,
+    }));
+    const processes = [...p.processes];
+    processes.splice(index + 1, 0, process);
+    const allTabs = [...p.tabs, ...copies];
+    const tabs = processes.flatMap((pr) => allTabs.filter((tab) => tab.processId === pr.id));
+    const activeIndex = tabsOf(p, id).findIndex((tab) => tab.id === p.active);
+    return {
+      ...p,
+      processes,
+      tabs,
+      active: copies[Math.max(0, activeIndex)].id,
+      activeProcess: process.id,
+    };
+  });
 }
 
 export function removeProcess(id: string): void {

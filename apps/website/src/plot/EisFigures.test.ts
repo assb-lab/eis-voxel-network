@@ -47,3 +47,26 @@ test.each([1, -1])("retains signed capacitance and permittivity for imaginary si
   const values = mock.csv.signed_capacitance().split("\n")[1].split(",").map(Number);
   expect(values[1] * sign).toBeLessThan(0);
 });
+
+test("zero apparent DC conductivity remains a visible and exported reference", () => {
+  const metrics = {
+    sigmaTotal: 0,
+    sigmaBulkApparent: 0,
+    sigmaGbApparent: NaN,
+  } as import("@eis/core").Macroscopic;
+  renderToStaticMarkup(
+    createElement(EisFigures, {
+      data: {
+        model: { freq: [100, 10], re: [0, 0], im: [-1, -10] },
+        area: 1e-4,
+        thickness: 5e-4,
+        metrics,
+      },
+      name: "void",
+    }),
+  );
+  const plot = mock.plots.find((p) => p.y.label === "$σ$′")!;
+  expect(plot.y.scale).toBe("linear");
+  expect(plot.series.find((s) => s.label === "$σ$_{total}")?.y).toEqual([0, 0]);
+  expect(mock.csv.void_conductivity()).toContain("total");
+});
