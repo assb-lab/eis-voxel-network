@@ -13,9 +13,11 @@ export interface Derived {
   epsRe: Float64Array;
   /** Dielectric loss ε''_r. */
   epsIm: Float64Array;
+  /** Real conductivity σ′ = (L/A) Re(1/Z) [S/m]. */
+  sigmaRe: Float64Array;
 }
 
-/** Bode, complex capacitance and complex permittivity representations. */
+/** Bode, complex capacitance, complex permittivity and conductivity representations. */
 export function derive(
   freq: ArrayLike<number>,
   re: ArrayLike<number>,
@@ -31,6 +33,7 @@ export function derive(
     cIm: new Float64Array(n),
     epsRe: new Float64Array(n),
     epsIm: new Float64Array(n),
+    sigmaRe: new Float64Array(n),
   };
   const g = thickness / (EPS0 * area);
   for (let i = 0; i < n; i++) {
@@ -42,6 +45,7 @@ export function derive(
     out.cIm[i] = re[i] / (w * m2);
     out.epsRe[i] = out.cRe[i] * g;
     out.epsIm[i] = out.cIm[i] * g;
+    out.sigmaRe[i] = ((thickness / area) * re[i]) / m2;
   }
   return out;
 }

@@ -180,5 +180,8 @@ describe("derived quantities", () => {
     expect(d.cRe[0]).toBeCloseTo(C, 15);
     expect(d.phase[1]).toBeCloseTo(-90);
     expect(d.epsRe[0]).toBeCloseTo((C * 1e-3) / (8.8541878128e-12 * 1e-4), 6);
+    // An ideal capacitor has no real conductivity; a resistor has σ′ = L / (R A).
+    expect(d.sigmaRe[0]).toBeCloseTo(0, 12);
+    expect(derive([1], [100], [0], 1e-4, 1e-3).sigmaRe[0]).toBeCloseTo(1e-3 / (100 * 1e-4), 12);
   });
 });

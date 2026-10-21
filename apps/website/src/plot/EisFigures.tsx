@@ -1,8 +1,8 @@
-import { derive, type DrtResult } from "@eis/core";
+import { derive, type DrtResult, type Macroscopic } from "@eis/core";
 import { useMemo } from "react";
 import { useT } from "../i18n/index.ts";
 import { seriesCsv } from "./export.ts";
-import { MEASURED, MODEL } from "./palette.ts";
+import { CATEGORICAL, MEASURED, MODEL } from "./palette.ts";
 import { Plot, StackedPlot, type Series } from "./Plot.tsx";
 import { PlotCard } from "./PlotCard.tsx";
 import { formatSi } from "./ticks.ts";
@@ -18,6 +18,8 @@ export interface EisFigureData {
   model?: SpectrumLike;
   drtMeasured?: DrtResult;
   drtModel?: DrtResult;
+  /** Macroscopic quantities of the model (apparent σ_total / σ_bulk / σ_GB). */
+  metrics?: Macroscopic;
   area: number;
   thickness: number;
 }
@@ -26,7 +28,7 @@ const neg = (a: ArrayLike<number>) => Array.from(a, (v) => -v);
 const signedScale = (series: Series[]) =>
   series.some((s) => Array.from(s.y).some((v) => v <= 0)) ? ("linear" as const) : ("log" as const);
 
-/** Nyquist (1:1), Bode, DRT, capacitance and permittivity figures for one spectrum set. */
+/** Nyquist (1:1), Bode, DRT, capacitance, permittivity and conductivity figures for one spectrum set. */
 export function EisFigures({ data, name }: { data: EisFigureData; name: string }) {
   const t = useT();
   const meas = data.measured;
@@ -87,6 +89,22 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
   }, [data.drtMeasured, data.drtModel, labelMeas, labelModel]);
   const cap = pair(meas?.freq, dm?.cRe, model?.freq, dmod?.cRe, meas?.freq);
   const eps = pair(meas?.freq, dm?.epsRe, model?.freq, dmod?.epsRe, meas?.freq);
+  const toMs = (a: ArrayLike<number> | undefined) => a && Array.from(a, (v) => v * 10);
+  const sigma = pair(meas?.freq, toMs(dm?.sigmaRe), model?.freq, toMs(dmod?.sigmaRe), meas?.freq);
+  // Apparent DC conductivities as horizontal reference lines across the frequency range.
+  const fAll = [...Array.from(meas?.freq ?? []), ...Array.from(model?.freq ?? [])];
+  if (data.metrics && fAll.length) {
+    const fLo = Math.min(...fAll);
+    const fHi = Math.max(...fAll);
+    const levels: [string, number, string][] = [
+      ["$σ$_{total}", data.metrics.sigmaTotal, CATEGORICAL[2]],
+      ["$σ$_{bulk}", data.metrics.sigmaBulkApparent, CATEGORICAL[0]],
+      ["$σ$_{GB}", data.metrics.sigmaGbApparent, CATEGORICAL[3]],
+    ];
+    for (const [label, v, color] of levels)
+      if (Number.isFinite(v) && v > 0)
+        sigma.push({ x: [fLo, fHi], y: [v * 10, v * 10], kind: "line", color, dash: "3 2", label });
+  }
 
   const tipF = (f: number) => formatSi(f, "Hz");
   const empty = t("plot.empty");
@@ -195,6 +213,24 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
             tipFormat={tipF}
             emptyText={empty}
             ariaLabel={t("plot.permittivity")}
+          />
+        )}
+      </PlotCard>
+      <PlotCard
+        title={t("plot.conductivity")}
+        name={`${name}_conductivity`}
+        csv={() => seriesCsv(sigma, "f/Hz", "sigma'/mS cm-1")}
+      >
+        {(ref) => (
+          <Plot
+            svgRef={ref}
+            series={sigma}
+            x={fAxis}
+            y={{ label: "$σ$′", unit: "mS cm⁻¹", scale: signedScale(sigma) }}
+            legend="br"
+            tipFormat={tipF}
+            emptyText={empty}
+            ariaLabel={t("plot.conductivity")}
           />
         )}
       </PlotCard>

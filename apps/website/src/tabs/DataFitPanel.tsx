@@ -19,6 +19,8 @@ export function MetricsTable({ m, t }: { m: Macroscopic; t: ReturnType<typeof us
     [t("metric.rBulk"), formatSi(m.rBulk, "Ω")],
     [t("metric.rGb"), formatSi(m.rGb, "Ω")],
     [t("metric.sigmaTotal"), `${fmtNum(m.sigmaTotal * 10, 3)} mS cm⁻¹`],
+    [t("metric.sigmaBulk"), `${fmtNum(m.sigmaBulkApparent * 10, 3)} mS cm⁻¹`],
+    [t("metric.sigmaGb"), `${fmtNum(m.sigmaGbApparent * 10, 3)} mS cm⁻¹`],
     [t("metric.cGeo"), formatSi(m.cGeo, "F")],
     [t("metric.voidFraction"), `${(m.voidFraction * 100).toFixed(1)} %`],
   ];
