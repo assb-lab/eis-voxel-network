@@ -12,7 +12,13 @@ import { useT } from "../i18n/index.ts";
 import { EisFigures, type EisFigureData } from "../plot/EisFigures.tsx";
 import { useDrtMode } from "../plot/DrtSwitch.tsx";
 import { formatSi } from "../plot/ticks.ts";
-import { sameFitInputs, tabTitle, updateTab, type PressureTab } from "../state/project.ts";
+import {
+  effectiveEndCorrection,
+  sameFitInputs,
+  tabTitle,
+  updateTab,
+  type PressureTab,
+} from "../state/project.ts";
 import type { SimulateResult } from "../worker/compute.ts";
 import { fitAsync, simulateAsync } from "../worker/client.ts";
 import { DataFitPanel } from "./DataFitPanel.tsx";
@@ -45,7 +51,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     autoGb: tab.autoGb,
     useCpe: tab.useCpe,
     electrodes: tab.electrodes,
-    endCorrection: tab.endCorrection,
+    endCorrection: effectiveEndCorrection(tab),
   };
   const params = toModelParams(values, opts);
   const paramsKey = JSON.stringify(params);
@@ -181,7 +187,8 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
             current={showCurrent ? sim?.current : null}
             name={fileStem(tab)}
             electrodes={tab.electrodes}
-            endCorrection={tab.endCorrection}
+            endCorrection={effectiveEndCorrection(tab)}
+            particleSize={tab.specs.particleSize.value}
           />
         </div>
         <section className="card current-card">

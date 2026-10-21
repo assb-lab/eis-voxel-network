@@ -1,6 +1,6 @@
 import type { ParamKey } from "./fit.ts";
 import { symmetricEigen, zeros } from "./linalg.ts";
-import { EPS0, GB, type ElectrodeContacts, type Structure } from "./model.ts";
+import { EPS0, GB, hasGaps, type ElectrodeContacts, type Structure } from "./model.ts";
 
 /*
  * Parameter combinations the impedance cannot resolve.
@@ -32,11 +32,7 @@ export function structuralDegeneracies(
   opts?: { electrodes?: ElectrodeContacts },
 ): InvariantGroup[] {
   const legacy = s.cells.includes(GB);
-  const fixedGap =
-    opts?.electrodes &&
-    [opts.electrodes.top, opts.electrodes.bottom].some(
-      (side) => side.gap > 0 && side.mask.includes(0),
-    );
+  const fixedGap = hasGaps(opts?.electrodes);
   return GROUPS.filter(
     (g) =>
       !(g.faceGbOnly && legacy) &&

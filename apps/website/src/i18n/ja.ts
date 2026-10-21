@@ -23,11 +23,19 @@ export const ja: Record<MessageKey, string> = {
   "drt.source": "DRT の対象",
   "contact.title": "電極の接触と界面空隙",
   "param.endCorrection": "端面半粒界補正（規則粒子）",
+  "param.endCorrectionOff": "設定は保持していますが無効です: {reason}",
+  "param.endBlocker.autoGb": "k×k 粒子間の自動粒界がオフ",
+  "param.endBlocker.rows": "N_y が k の倍数でない",
+  "param.endBlocker.legacy": "旧形式の GB セルがある",
+  "param.endBlocker.contacts": "電極に非接触の列がある",
   "param.endCorrectionHint":
     "既定は有限端面。補正オンでは上下のBulk端面にδ/2の仮想粒界を加え、規則粒子の粒界密度を補います。周期境界ではありません。自動k×k粒界オン・縦セル数がkの倍数・旧GBセルなし・接触マスクなしが条件で、条件を外れる編集では解除します。",
   "contact.enable": "独立した界面接触マスクを使用",
   "contact.hint":
     "列番号を押して接触（青）／空隙を切替。δ_gap は試料厚さから独立し、有効化時の初期値は L/5000 です。値は固定入力でフィットしません。0 nm は完全接触と同じ電気的極限です。内部の Void と一括 CPE は別に保持します。",
+  "contact.legacyGb":
+    "旧形式の GB セルがあります。その列の実幅（δ）は、空隙面積 A/nx の前提より狭くなります。定量評価には境界へ変換してください。",
+  "contact.zeroGap": "δ_gap = 0 のため、非接触の列も電気的には接触として扱い、接触率にも含めます。",
   "contact.top": "上面 (WE)",
   "contact.bottom": "下面 (CE)",
   "contact.rate": "接触率 {n}%",
@@ -94,6 +102,9 @@ export const ja: Record<MessageKey, string> = {
   "model.gen.cluster": "空孔サイズ",
   "model.gen.seed": "シード",
   "model.gen.run": "生成",
+  "model.gen.size": "→ k = g、d = D_p/g = {d}（D_p = {dp}）",
+  "model.gen.sizeHint":
+    "生成すると、セル/粒子 k を g に合わせ、粒径 D_p は保ちます。voxel サイズは D_p/g になります。",
   "model.gen.hint":
     "指定サイズの正方形粒子と空孔を生成します。生成時にセル/粒子 k を指定サイズ g に合わせ、物理粒径 D_p を維持します。元に戻す/やり直すは構造と k を一緒に復元します。",
   "model.image.load": "画像を読み込む…",

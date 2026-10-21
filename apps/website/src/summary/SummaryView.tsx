@@ -1,5 +1,7 @@
 import {
   areaSpecificGb,
+  contactFraction,
+  inContact,
   logFrequencies,
   specValues,
   toModelParams,
@@ -19,6 +21,7 @@ import { formatSi } from "../plot/ticks.ts";
 import { DrtSwitch, useDrtMode } from "../plot/DrtSwitch.tsx";
 import { GB_AREAL, META_BY_KEY, fmtNum } from "../state/params.ts";
 import {
+  effectiveEndCorrection,
   setActive,
   tabTitle,
   tabsOf,
@@ -96,6 +99,25 @@ function useSummary(
         computedTabs === tabs && sims[tab.id]?.drtMode === drtMode ? (sims[tab.id] ?? null) : null,
     })),
     errors: computedTabs === tabs ? errors : [],
+  };
+}
+
+/**
+ * Contact settings of one electrode for the summary table: rate [%], and for CSV
+ * the gap depth [nm], its permittivity and the mask (one character per column,
+ * 1 = electrical contact, so a zero-depth gap counts as contact). Empty without contacts.
+ */
+export function contactCells(
+  tab: PressureTab,
+  side: "top" | "bottom",
+): { rate: number; gapNm: string; eps: string; mask: string } {
+  const c = tab.electrodes?.[side];
+  if (!c) return { rate: 100, gapNm: "", eps: "", mask: "" };
+  return {
+    rate: 100 * contactFraction(c),
+    gapNm: String(Number((c.gap / 1e-9).toPrecision(12))),
+    eps: String(c.eps),
+    mask: c.mask.map((_, x) => (inContact(c, x) ? "1" : "0")).join(""),
   };
 }
 
@@ -283,7 +305,13 @@ export function SummaryView({ project }: { project: Project }) {
     }
   });
 
-  const columns: { head: string; get: (r: Row) => string; csv: (r: Row) => string }[] = [
+  const columns: {
+    head: string;
+    get: (r: Row) => string;
+    csv: (r: Row) => string;
+    /** Exported to CSV only (too long for the table). */
+    csvOnly?: boolean;
+  }[] = [
     {
       head: t("summary.process"),
       get: (r) => processName(r.proc, t),
@@ -293,19 +321,28 @@ export function SummaryView({ project }: { project: Project }) {
     { head: t("tab.label"), get: (r) => tabTitle(r.tab), csv: (r) => tabTitle(r.tab) },
     {
       head: t("param.endCorrection"),
-      get: (r) => (r.tab.endCorrection ? "½GB" : "—"),
-      csv: (r) => String(!!r.tab.endCorrection),
+      // As applied in the calculation (the setting may be kept but ruled out).
+      get: (r) => (effectiveEndCorrection(r.tab) ? "½GB" : "—"),
+      csv: (r) => String(effectiveEndCorrection(r.tab)),
     },
-    ...(["top", "bottom"] as const).map((side) => {
-      const value = (r: Row) => {
-        const m = r.tab.electrodes?.[side].mask;
-        return m ? (100 * m.filter(Boolean).length) / m.length : 100;
-      };
-      return {
-        head: `${t(`contact.${side}`)} (%)`,
-        get: (r: Row) => fmtNum(value(r), 4),
-        csv: (r: Row) => String(value(r)),
-      };
+    ...(["top", "bottom"] as const).flatMap((side) => {
+      const cells = (r: Row) => contactCells(r.tab, side);
+      // Same rate, different arrangement or gap gives a different resistance: export them too.
+      return [
+        {
+          head: `${t(`contact.${side}`)} (%)`,
+          get: (r: Row) => fmtNum(cells(r).rate, 4),
+          csv: (r: Row) => String(cells(r).rate),
+        },
+        { head: `${side}_gap (nm)`, get: () => "", csv: (r: Row) => cells(r).gapNm, csvOnly: true },
+        { head: `${side}_eps_gap`, get: () => "", csv: (r: Row) => cells(r).eps, csvOnly: true },
+        {
+          head: `${side}_contact_mask`,
+          get: () => "",
+          csv: (r: Row) => cells(r).mask,
+          csvOnly: true,
+        },
+      ];
     }),
     ...(["sigmaBulk", "sigmaGb", "epsBulk", "epsGb", "rs", "cpeQ", "cpeN"] as ParamKey[]).map(
       (k) => {
@@ -374,6 +411,8 @@ export function SummaryView({ project }: { project: Project }) {
     },
   ];
 
+  const tableColumns = columns.filter((c) => !c.csvOnly);
+
   const csv = () => {
     const plain = (s: string) => s.replace(/[$_{}^]/g, "");
     const lines = [columns.map((c) => csvCell(plain(c.head))).join(",")];
@@ -428,7 +467,7 @@ export function SummaryView({ project }: { project: Project }) {
           <table className="summary-table">
             <thead>
               <tr>
-                {columns.map((c) => (
+                {tableColumns.map((c) => (
                   <th key={c.head}>
                     <Rich text={c.head} />
                   </th>
@@ -438,7 +477,7 @@ export function SummaryView({ project }: { project: Project }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.tab.id} onClick={() => setActive(r.tab.id)} title={t("summary.open")}>
-                  {columns.map((c) => (
+                  {tableColumns.map((c) => (
                     <td key={c.head}>{c.get(r)}</td>
                   ))}
                 </tr>

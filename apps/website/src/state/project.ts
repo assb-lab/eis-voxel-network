@@ -325,10 +325,8 @@ export function deserialize(text: string): Project {
     if (!validFitSettings(tab.fit)) throw new Error("Invalid fit settings");
     if (tab.electrodes !== undefined && !validContacts(tab.electrodes, nx))
       throw new Error("Invalid electrode contacts");
-    if (
-      (tab.endCorrection !== undefined && typeof tab.endCorrection !== "boolean") ||
-      (tab.endCorrection && !canCorrectEnds(tab.structure, tab))
-    )
+    // The setting is kept even when the structure does not allow it (see effectiveEndCorrection).
+    if (tab.endCorrection !== undefined && typeof tab.endCorrection !== "boolean")
       throw new Error("Invalid representative end correction");
     if (tab.data !== null) {
       if (!tab.data || typeof tab.data !== "object") throw new Error("Invalid measured spectrum");
@@ -495,11 +493,18 @@ export function updateTab(
       if (t.id !== id) return t;
       const changes = typeof patch === "function" ? patch(t) : patch;
       const next = { ...t, ...changes };
-      if (next.endCorrection && !canCorrectEnds(next.structure, next)) next.endCorrection = false;
       if (!("result" in changes) && !sameFitInputs(t, next)) next.result = null;
       return next;
     }),
   }));
+}
+
+/**
+ * Whether the end correction applies: the setting is kept while the structure or
+ * contacts temporarily rule it out, and takes effect again once they allow it.
+ */
+export function effectiveEndCorrection(tab: PressureTab): boolean {
+  return !!tab.endCorrection && canCorrectEnds(tab.structure, tab);
 }
 
 /** Inputs that give a fitted result its meaning; display-only edits preserve it. */

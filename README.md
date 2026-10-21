@@ -87,7 +87,7 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 ### 電極の接触マスクと独立した界面空隙
 
-「独立した界面接触マスクを使用」を有効にすると、上下の電極ごとに列単位の接触・非接触、δ_gap、ε_gapを設定できます。非接触部は面積A/nxの平板容量で、試料厚さLと独立です。接触率は内部のVoid率と分けて表示し、モデル図・SVG/PNGには非接触部を赤枠で示します。新しい列は接触としてリサイズし、保存・複製・次の圧力タブにも引き継ぎます。マスク変更で古いフィット結果を無効化します。
+「独立した界面接触マスクを使用」を有効にすると、上下の電極ごとに列単位の接触・非接触、δ_gap、ε_gapを設定できます。非接触部は面積A/nxの平板容量で、試料厚さLと独立です。δ_gap = 0 の列は電気的に接触なので、接触として表示・集計します。接触率は内部のVoid率と分けて表示し、サマリーCSVには上下それぞれのδ_gap、ε_gap、列ごとの接触（1/0）も出力します。旧形式のGBセルがある構造では列の実幅と A/nx が合わないため、警告を表示します。モデル図・SVG/PNGには非接触部を赤枠で示します。新しい列は接触としてリサイズし、保存・複製・次の圧力タブにも引き継ぎます。マスク変更で古いフィット結果を無効化します。
 
 既定は無効で、旧データの結果は保持します。有効化時だけδ_gapの初期値をL/5000とし、その後Lを変えても自動変更しません。δ_gapとε_gapは外部情報で与える固定値です。接触マスクの再分配はDRTの「試料」モードにも含み、一括Rs・CPEだけを除きます。[解析解と原著図6・7の傾向検証](docs/contact-validation.md) を記録しています。
 
@@ -95,9 +95,9 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 既定は有限端面で、N粒子に対して内部粒界はN−1枚です。「端面半粒界補正（規則粒子）」は上下のBulk端面へ仮想のδ/2粒界を追加します。規則的なbrick-layerでは粒界密度がN枚相当になり、縦セル数6/12/24/48/96で有限端面の50/75/87.5/93.75/96.875Ωが100Ωへ一致する例をテストしています。Void端面へは追加せず、Bulk|Bulk被覆率にも含めません。
 
-自動k×k粒界がオン、nyがkの倍数、旧GBセルと独立接触マスクがない場合にだけ選べます。条件を外れる編集では解除します。これは規則粒子に対する端面の近似で、周期境界条件ではありません。実際の電極界面との併用も行いません。補正の有無を保存・サマリーCSVに残し、モデル図には½GB、図のファイル名にはend_correctedを付けます。
+自動k×k粒界がオン、nyがkの倍数、旧GBセルがなく、電極に非接触の列がない場合に有効です（全接触のマスクは併用できます）。条件を外れても設定は保持し、無効な理由を表示します。条件が戻れば再び有効になります。サマリーCSVには、実際に計算に使ったかを出力します。これは規則粒子に対する端面の近似で、周期境界条件ではありません。実際の電極界面との併用も行いません。補正の有無を保存・サマリーCSVに残し、モデル図には½GB、図のファイル名にはend_correctedを付けます。
 
-自動生成はg=kで開始し、生成を確定するとkを指定したgへ同期してD_pを保ちます。Undo/Redoは構造とkを一緒に戻します。旧ファイルのg/kを推測して書き換えることはしません。
+自動生成のgは現在のkに追従し、生成後のd = D_p/gを表示します。生成を確定するとkをgへ同期し、D_pを保ちます。Undo/Redoは構造とkを一緒に戻しますが、その後にパラメータ欄でkを変えていればkは戻しません。旧ファイルのg/kを推測して書き換えることはしません。
 
 ### 出力の意味と近似の規約
 
@@ -237,7 +237,7 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 
 **Projects** are autosaved in the browser and can be saved and opened as JSON (format v2 above; v1 files migrate automatically).
 
-**Independent electrode contacts.** Enable interface contact masks to choose contact/gap per column separately at WE and CE, with fixed δ_gap and ε_gap. A gap has area A/nx and is added after the sample elements are converted to physical units, so it is not scaled with L. Enabling initializes δ_gap to L/5000 once; later L edits do not change it. New columns default to contact on resize. Masks persist through save/load and copies, invalidate old fits, and appear as red-outlined gaps in model figures. Sample DRT retains this contact redistribution and removes only lumped Rs/CPE. See [analytic and qualitative validation](docs/contact-validation.md); the 2D trends are distinguished from quantitative reproduction of the paper's 3D model.
+**Independent electrode contacts.** Enable interface contact masks to choose contact/gap per column separately at WE and CE, with fixed δ_gap and ε_gap. A gap has area A/nx and is added after the sample elements are converted to physical units, so it is not scaled with L. Enabling initializes δ_gap to L/5000 once; later L edits do not change it. New columns default to contact on resize. Masks persist through save/load and copies (including "copy from the previous tab"), invalidate old fits, and appear as red-outlined gaps in model figures. A zero-depth gap is electrical contact and is shown and counted as contact. The summary CSV adds δ_gap, ε_gap and the per-column contact mask of each electrode. Structures with legacy GB voxels get a warning, since their columns are narrower than A/nx assumes. Sample DRT retains this contact redistribution and removes only lumped Rs/CPE. See [analytic and qualitative validation](docs/contact-validation.md); the 2D trends are distinguished from quantitative reproduction of the paper's 3D model.
 
 **DRT source and interpretation.** Pressure tabs and the summary switch between **Whole cell** (default) and **Sample**, remembered locally. Export filenames carry `cell` or `sample`. A fractional electrode CPE also produces a long-time DRT distribution. The sample model excludes Rs and CPE; measured sample DRT subtracts these terms at the current model values and is labelled **Measured (model corrected)**. This is not an independent electrode separation and does not propagate correction uncertainty. Other spectra remain whole-cell values.
 
@@ -245,7 +245,7 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 
 The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
 
-**Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It requires auto k×k boundaries, ny divisible by k, no legacy GB voxels and no independent contact masks. It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface; incompatible edits disable it. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation synchronizes k to the chosen g while keeping D_p; Undo/Redo restores k and structure together. Old projects are not inferred or rewritten.
+**Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It applies with auto k×k boundaries, ny divisible by k, no legacy GB voxels and no gap columns on either electrode (an all-contact mask is fine). It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface. When an edit rules it out, the setting is kept, the reason is shown and it applies again once the conditions return; the summary CSV records whether it was applied. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation starts from the current k, shows the resulting d = D_p/g and sets k to g while keeping D_p; Undo/Redo restores k with the structure unless k was changed by hand since. Old projects are not inferred or rewritten.
 
 **Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 

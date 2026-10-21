@@ -1,4 +1,10 @@
-import type { ContactSurface, ElectrodeContacts } from "@eis/core";
+import {
+  GB,
+  contactFraction,
+  inContact,
+  type ContactSurface,
+  type ElectrodeContacts,
+} from "@eis/core";
 import { useT } from "../i18n/index.ts";
 import { updateTab, type PressureTab } from "../state/project.ts";
 import { NumInput } from "./ParamForm.tsx";
@@ -25,12 +31,15 @@ export function ElectrodePanel({ tab, busy }: { tab: PressureTab; busy: boolean 
         {t("contact.enable")}
       </label>
       <p className="small muted">{t("contact.hint")}</p>
+      {contacts && tab.structure.cells.includes(GB) && (
+        <p className="small warn">{t("contact.legacyGb")}</p>
+      )}
       {contacts &&
         (["top", "bottom"] as const).map((key) => {
           const side = contacts[key];
           const set = (patch: Partial<ContactSurface>) =>
             change({ ...contacts, [key]: { ...side, ...patch } });
-          const rate = (100 * side.mask.filter(Boolean).length) / side.mask.length;
+          const rate = 100 * contactFraction(side);
           return (
             <fieldset key={key} disabled={busy} className="subpanel">
               <legend>
@@ -55,6 +64,9 @@ export function ElectrodePanel({ tab, busy }: { tab: PressureTab; busy: boolean 
                   />
                 </label>
               </div>
+              {!(side.gap > 0) && side.mask.includes(0) && (
+                <p className="small muted">{t("contact.zeroGap")}</p>
+              )}
               <div className="contact-mask" role="group" aria-label={t(`contact.${key}`)}>
                 {side.mask.map((value, x) => (
                   <button
@@ -62,7 +74,7 @@ export function ElectrodePanel({ tab, busy }: { tab: PressureTab; busy: boolean 
                     type="button"
                     aria-pressed={value === 1}
                     aria-label={`${t(`contact.${key}`)} ${t("contact.column", { n: x + 1 })}`}
-                    title={value ? t("contact.touch") : t("contact.void")}
+                    title={inContact(side, x) ? t("contact.touch") : t("contact.void")}
                     onClick={() => set({ mask: side.mask.map((v, i) => (i === x ? 1 - v : v)) })}
                   >
                     {x + 1}

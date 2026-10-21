@@ -20,11 +20,19 @@ export const en = {
   "drt.source": "DRT source",
   "contact.title": "Electrode contact and interface gaps",
   "param.endCorrection": "Half-GB end correction (regular grains)",
+  "param.endCorrectionOff": "Kept but not applied: {reason}",
+  "param.endBlocker.autoGb": "needs automatic k×k boundaries",
+  "param.endBlocker.rows": "Ny is not a multiple of k",
+  "param.endBlocker.legacy": "the structure has legacy GB voxels",
+  "param.endBlocker.contacts": "an electrode has gap columns",
   "param.endCorrectionHint":
     "Finite ends are the default. This adds a virtual δ/2 GB at each bulk end face to correct regular-grain boundary density; it is not periodic boundary conditions. Requires auto k×k GB, ny divisible by k, no legacy GB voxels and no contact masks. Edits breaking these conditions disable it.",
   "contact.enable": "Use independent interface contact masks",
   "contact.hint":
     "Click columns to switch contact (blue) / gap. δ_gap is independent of sample thickness; its initial value when enabled is L/5000. Gap values are fixed inputs, not fitted. 0 nm has the electrical limit of full contact. Internal voids and the lumped CPE are retained separately.",
+  "contact.legacyGb":
+    "The structure has legacy GB voxels: their columns are narrower (δ) than the gap area A/nx assumes. Convert them to boundaries for quantitative contacts.",
+  "contact.zeroGap": "δ_gap = 0: gap columns are electrically in contact and count as contact.",
   "contact.top": "Top (WE)",
   "contact.bottom": "Bottom (CE)",
   "contact.rate": "Contact {n}%",
@@ -91,6 +99,9 @@ export const en = {
   "model.gen.cluster": "Pore size",
   "model.gen.seed": "Seed",
   "model.gen.run": "Generate",
+  "model.gen.size": "→ k = g, d = D_p/g = {d} (D_p = {dp})",
+  "model.gen.sizeHint":
+    "Generating sets cells per particle k to g and keeps the grain size D_p, so the voxel size becomes D_p/g.",
   "model.gen.hint":
     "Generate square grains and pores. Generation sets cells/particle k to the chosen grain size g, preserving physical D_p. Undo/Redo restores the structure and k together.",
   "model.image.load": "Load image…",
