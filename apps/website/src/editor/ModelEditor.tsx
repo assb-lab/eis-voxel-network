@@ -265,6 +265,10 @@ export function ModelEditor(props: ModelEditorProps) {
   const toggleVoidGb = (on: boolean) => {
     setVoidGb(on);
     writeStorage(VOID_GB_KEY, on ? "1" : "0");
+    if (on) {
+      const edges = voidBoundaries(structure);
+      if (encodeEdges(edges) !== encodeEdges(edgesOf(structure))) commit({ edges });
+    }
   };
 
   const undo = useCallback(() => {
@@ -416,7 +420,7 @@ export function ModelEditor(props: ModelEditorProps) {
   };
 
   const generate = () => {
-    const s = generateGrains({ nx: structure.nx, ny: structure.ny, ...gen });
+    const s = generateGrains({ nx: structure.nx, ny: structure.ny, ...gen, voidGb });
     commit({ cells: s.cells, edges: s.edges });
   };
 

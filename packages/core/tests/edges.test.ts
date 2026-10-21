@@ -62,7 +62,7 @@ describe("grain boundaries on voxel faces", () => {
     expect(m.gbInterfaceFraction).toBeCloseTo(4 / (3 * 6 + 4 * 5), 10);
   });
 
-  test("faces next to voids carry no boundary element", () => {
+  test("pore-surface boundaries do not alter DC resistance", () => {
     const s = filled(3, 3);
     s.cells[4] = VOID;
     const edges = fillRectEdges(s, 0, 0, 2, 2, 1);
@@ -148,6 +148,43 @@ describe("grain boundaries on voxel faces", () => {
 });
 
 describe("grain boundaries around voids", () => {
+  test.each([false, true])(
+    "pore lining can be disabled when generating grains (gbLines=%s)",
+    (gbLines) => {
+      const options = {
+        nx: 8,
+        ny: 6,
+        grain: 3,
+        gbLines,
+        voidFraction: 0.2,
+        voidCluster: 2,
+        seed: 7,
+      };
+      const unlined = generateGrains({ ...options, voidGb: false });
+      const lined = generateGrains(options);
+      expect(unlined.cells).toEqual(lined.cells);
+      let poreChanges = 0;
+      for (let y = 0; y < options.ny; y++)
+        for (let x = 0; x < options.nx; x++) {
+          const a = unlined.cells[y * options.nx + x];
+          for (const [xx, yy, dir, i] of [
+            [x + 1, y, "h", hIndex(options.nx, x, y)],
+            [x, y + 1, "v", vIndex(options.nx, x, y)],
+          ] as const) {
+            if (xx >= options.nx || yy >= options.ny) continue;
+            const b = unlined.cells[yy * options.nx + xx];
+            const grainFace = dir === "h" ? (x + 1) % 3 === 0 : (y + 1) % 3 === 0;
+            expect(unlined.edges![dir][i]).toBe(gbLines && grainFace ? 1 : 0);
+            if ((a === VOID) !== (b === VOID) && unlined.edges![dir][i] === 0) {
+              expect(lined.edges![dir][i]).toBe(1);
+              poreChanges++;
+            }
+          }
+        }
+      expect(poreChanges).toBeGreaterThan(0);
+    },
+  );
+
   const cellsOf = (rows: string[]): Structure => {
     const ny = rows.length;
     const nx = rows[0].length;

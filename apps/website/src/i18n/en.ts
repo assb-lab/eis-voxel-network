@@ -34,7 +34,7 @@ export const en = {
   "model.voidGbPending": "{n} faces around voids do not follow the GB-around-voids rule yet.",
   "model.voidGbApply": "Apply",
   "model.voidGbHint":
-    "After every edit, put a grain boundary on each void–bulk face and remove those between voids. Faces towards the electrodes get none.",
+    "When enabled and after every edit, put a grain boundary on each void–bulk face and remove those between voids. Faces towards the electrodes get none. When off, generation also skips pore lining.",
   "model.clear": "Clear",
   "model.electrodeTop": "Electrode (WE)",
   "model.electrodeBottom": "Electrode (CE)",
