@@ -1,5 +1,5 @@
 import { EPS0, countCells, type ModelParams, type Structure } from "./model.ts";
-import { buildNetwork, sampleImpedance } from "./solver.ts";
+import { buildNetwork, hasDcPath, sampleImpedance } from "./solver.ts";
 
 export interface Macroscopic {
   /** DC resistance of the sample (no Rs / electrode) [Ω]. */
@@ -23,9 +23,11 @@ const F_DC = 1e-7;
 /** Macroscopic quantities derived from the network (as one would read them from a fit). */
 export function macroscopic(s: Structure, p: ModelParams): Macroscopic {
   const net = buildNetwork(s, p);
-  const rTotal = sampleImpedance(net, p, [F_DC]).re[0];
-  const rBulk = sampleImpedance(net, p, [F_DC], { idealGb: true }).re[0];
-  const rGb = Math.max(0, rTotal - rBulk);
+  const rTotal = hasDcPath(net, p) ? sampleImpedance(net, p, [F_DC]).re[0] : Infinity;
+  const rBulk = hasDcPath(net, p, true)
+    ? sampleImpedance(net, p, [F_DC], { idealGb: true }).re[0]
+    : Infinity;
+  const rGb = Number.isFinite(rTotal) && Number.isFinite(rBulk) ? Math.max(0, rTotal - rBulk) : NaN;
   const g = p.thickness / p.area;
   const counts = countCells(s);
   const n = s.nx * s.ny;
@@ -35,7 +37,7 @@ export function macroscopic(s: Structure, p: ModelParams): Macroscopic {
     rGb,
     sigmaTotal: g / rTotal,
     sigmaBulkApparent: g / rBulk,
-    sigmaGbApparent: rGb > 0 ? g / rGb : Infinity,
+    sigmaGbApparent: Number.isNaN(rGb) ? NaN : rGb > 0 ? g / rGb : Infinity,
     cGeo: (EPS0 * p.epsBulk * p.area) / p.thickness,
     voidFraction: counts.void / n,
     gbFraction: counts.gb / n,

@@ -99,7 +99,14 @@ export function selectRange(data: ImpedanceData, fMin: number, fMax: number): Im
   const im: number[] = [];
   for (let i = 0; i < data.freq.length; i++) {
     const fi = data.freq[i];
-    if (fi >= fMin && fi <= fMax && Number.isFinite(data.re[i]) && Number.isFinite(data.im[i])) {
+    if (
+      Number.isFinite(fi) &&
+      fi > 0 &&
+      fi >= fMin &&
+      fi <= fMax &&
+      Number.isFinite(data.re[i]) &&
+      Number.isFinite(data.im[i])
+    ) {
       f.push(fi);
       re.push(data.re[i]);
       im.push(data.im[i]);
@@ -122,11 +129,37 @@ export function fitImpedance(
 ): FitResult {
   const d = selectRange(data, settings.fMin, settings.fMax);
   const m = d.freq.length;
+  if (m < 3) throw new Error("At least three valid data points are required in the fit range.");
+  if (!Number.isInteger(settings.maxIterations) || settings.maxIterations < 1)
+    throw new Error("The iteration limit must be a positive integer.");
+  for (const k of PARAM_KEYS) {
+    const s = specs[k];
+    if (!Number.isFinite(s.value)) throw new Error(`Invalid value for ${k}.`);
+    if (!s.fit || (!opts.useCpe && (k === "cpeQ" || k === "cpeN"))) continue;
+    if (
+      !Number.isFinite(s.min) ||
+      !Number.isFinite(s.max) ||
+      s.min > s.max ||
+      (!LINEAR.has(k) && s.min <= 0)
+    )
+      throw new Error(`Invalid fit bounds for ${k}.`);
+  }
   // The CPE parameters are meaningless when the electrode element is disabled.
   const free = PARAM_KEYS.filter(
-    (k) => specs[k].fit && (opts.useCpe || (k !== "cpeQ" && k !== "cpeN")),
+    (k) =>
+      specs[k].fit &&
+      specs[k].min < specs[k].max &&
+      (opts.useCpe || (k !== "cpeQ" && k !== "cpeN")),
   );
+  if (2 * m <= free.length) throw new Error("The fit needs more residuals than free parameters.");
   const values = specValues(specs);
+  for (const k of PARAM_KEYS)
+    if (
+      specs[k].fit &&
+      specs[k].min === specs[k].max &&
+      (opts.useCpe || (k !== "cpeQ" && k !== "cpeN"))
+    )
+      values[k] = specs[k].min;
   const net = buildNetwork(structure, opts);
 
   // Weights per residual component.
@@ -189,7 +222,8 @@ export function fitImpedance(
         : 1e-5;
       const xs = [...x0];
       // Step away from the nearer bound so the probe stays feasible.
-      xs[j] = x0[j] + h <= hi[j] ? x0[j] + h : x0[j] - h;
+      xs[j] =
+        hi[j] - x0[j] >= x0[j] - lo[j] ? Math.min(hi[j], x0[j] + h) : Math.max(lo[j], x0[j] - h);
       const step = xs[j] - x0[j];
       const rs = residuals(xs);
       const col = new Float64Array(r0.length);

@@ -16,30 +16,36 @@ type Pending = {
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
   onProgress?: (p: FitProgress) => void;
+  timer?: ReturnType<typeof setTimeout>;
 };
 
 /** Workers can fail to start (e.g. blob workers from opaque origins); then compute inline. */
 let workersBroken = false;
-
-function runInline<T>(msg: Message, onProgress?: (p: FitProgress) => void): Promise<T> {
-  return new Promise<T>((resolve, reject) =>
-    setTimeout(() => {
-      try {
-        resolve(
-          (msg.type === "simulate" ? runSimulate(msg) : runFit(msg, onProgress ?? (() => {}))) as T,
-        );
-      } catch (err) {
-        reject(err as Error);
-      }
-    }, 0),
-  );
-}
 
 /** A worker with request/response matching; falls back to the main thread if workers are unavailable. */
 class Channel {
   private worker: Worker | null = null;
   private pending = new Map<number, Pending>();
   private seq = 0;
+
+  private inline(id: number): void {
+    const p = this.pending.get(id);
+    if (!p) return;
+    p.timer = setTimeout(() => {
+      if (!this.pending.has(id)) return;
+      try {
+        p.resolve(
+          p.msg.type === "simulate"
+            ? runSimulate(p.msg)
+            : runFit(p.msg, p.onProgress ?? (() => {})),
+        );
+      } catch (err) {
+        p.reject(err as Error);
+      } finally {
+        this.pending.delete(id);
+      }
+    }, 0);
+  }
 
   private ensure(): Worker | null {
     if (this.worker) return this.worker;
@@ -59,46 +65,41 @@ class Channel {
       this.worker.onerror = () => {
         // Fall back to the main thread for this and all later requests.
         workersBroken = true;
-        const pending = [...this.pending.values()];
-        this.pending.clear();
-        this.terminate();
-        for (const p of pending) runInline(p.msg, p.onProgress).then(p.resolve, p.reject);
+        this.worker?.terminate();
+        this.worker = null;
+        for (const id of this.pending.keys()) this.inline(id);
       };
     } catch {
       this.worker = null;
+      workersBroken = true;
     }
     return this.worker;
   }
 
   request<T>(msg: Message, onProgress?: (p: FitProgress) => void): Promise<T> {
     const w = this.ensure();
-    if (!w) {
-      // Main-thread fallback (e.g. browsers that block blob workers on file://).
-      return new Promise<T>((resolve, reject) =>
-        setTimeout(() => {
-          try {
-            resolve(
-              (msg.type === "simulate"
-                ? runSimulate(msg)
-                : runFit(msg, onProgress ?? (() => {}))) as T,
-            );
-          } catch (err) {
-            reject(err as Error);
-          }
-        }, 0),
-      );
-    }
     const id = ++this.seq;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { msg, resolve: resolve as (v: unknown) => void, reject, onProgress });
-      w.postMessage({ ...msg, id });
+      if (!w) this.inline(id);
+      else {
+        try {
+          w.postMessage({ ...msg, id });
+        } catch (err) {
+          this.pending.delete(id);
+          reject(err as Error);
+        }
+      }
     });
   }
 
   terminate(): void {
     this.worker?.terminate();
     this.worker = null;
-    for (const p of this.pending.values()) p.reject(new Error("cancelled"));
+    for (const p of this.pending.values()) {
+      clearTimeout(p.timer);
+      p.reject(new Error("cancelled"));
+    }
     this.pending.clear();
   }
 }

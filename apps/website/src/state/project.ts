@@ -8,6 +8,7 @@ import {
   type FitResult,
   type Macroscopic,
   type ParamKey,
+  type ParamSpec,
   type ParamSpecs,
   type Structure,
   type Weighting,
@@ -132,17 +133,66 @@ export function serialize(p: Project, withImages = true): string {
   return JSON.stringify({ ...p, tabs });
 }
 
+/**
+ * Constraints shared by project import and the input fields, so anything the
+ * UI accepts can be saved and loaded again.
+ */
+export function validSpec(k: ParamKey, s: ParamSpec): boolean {
+  const allowZero = k === "rs" || k === "cpeQ" || k === "sigmaBulk" || k === "sigmaGb";
+  return (
+    [s.value, s.min, s.max].every(Number.isFinite) &&
+    s.value >= 0 &&
+    (allowZero || s.value > 0) &&
+    s.min >= 0 &&
+    s.max >= s.min &&
+    typeof s.fit === "boolean"
+  );
+}
+
+export function validFitSettings(f: FitSettingsUi): boolean {
+  return !(
+    !Number.isFinite(f.fMin) ||
+    f.fMin < 0 ||
+    !(f.fMax > 0) ||
+    f.fMin > f.fMax ||
+    !Number.isInteger(f.maxIterations) ||
+    f.maxIterations < 1 ||
+    !["modulus", "unit", "proportional"].includes(f.weighting)
+  );
+}
+
 export function deserialize(text: string): Project {
-  const raw = JSON.parse(text) as { name?: string; active?: string; tabs?: SerialTab[] };
+  const raw = JSON.parse(text) as {
+    version?: number;
+    name?: string;
+    active?: string;
+    tabs?: SerialTab[];
+  };
   if (!raw || !Array.isArray(raw.tabs) || raw.tabs.length === 0)
     throw new Error("Not a project file");
+  if (raw.version !== undefined && raw.version !== 1)
+    throw new Error("Unsupported project version");
+  const ids = new Set<string>();
   const tabs: PressureTab[] = raw.tabs.map((t) => {
+    if (!t || typeof t !== "object") throw new Error("Invalid pressure tab");
     const base = newTab(Number(t.pressure) || 0, t.material);
-    const nx = Math.max(2, t.structure?.nx ?? 24);
-    const ny = Math.max(2, t.structure?.ny ?? 24);
+    const nx = t.structure?.nx;
+    const ny = t.structure?.ny;
+    if (
+      !Number.isInteger(nx) ||
+      !Number.isInteger(ny) ||
+      nx < 2 ||
+      ny < 2 ||
+      nx > 96 ||
+      ny > 96 ||
+      typeof t.structure?.cells !== "string" ||
+      t.structure.cells.length !== nx * ny ||
+      /[^012]/.test(t.structure.cells)
+    )
+      throw new Error("Invalid grid dimensions or cells");
     const specs = { ...base.specs };
     for (const k of PARAM_KEYS) if (t.specs?.[k]) specs[k] = { ...specs[k], ...t.specs[k] };
-    return {
+    const tab: PressureTab = {
       ...base,
       ...t,
       id: t.id || newId(),
@@ -150,15 +200,87 @@ export function deserialize(text: string): Project {
       specs,
       fit: { ...base.fit, ...t.fit, fMax: t.fit?.fMax ?? Infinity },
     };
+    if (
+      typeof tab.id !== "string" ||
+      tab.id === SUMMARY ||
+      ids.has(tab.id) ||
+      typeof tab.label !== "string" ||
+      typeof tab.material !== "string" ||
+      !Number.isFinite(tab.pressure)
+    )
+      throw new Error("Invalid tab identity or pressure");
+    ids.add(tab.id);
+    for (const k of PARAM_KEYS)
+      if (!validSpec(k, specs[k])) throw new Error(`Invalid parameter ${k}`);
+    if (
+      !Number.isInteger(tab.cellsPerParticle) ||
+      tab.cellsPerParticle < 1 ||
+      tab.cellsPerParticle > 20 ||
+      typeof tab.autoGb !== "boolean" ||
+      typeof tab.useCpe !== "boolean" ||
+      !Number.isFinite(tab.drtLambda) ||
+      tab.drtLambda <= 0
+    )
+      throw new Error("Invalid model options");
+    if (!validFitSettings(tab.fit)) throw new Error("Invalid fit settings");
+    if (tab.data !== null) {
+      if (!tab.data || typeof tab.data !== "object") throw new Error("Invalid measured spectrum");
+      const { freq, re, im, fileName } = tab.data;
+      if (
+        ![freq, re, im].every(Array.isArray) ||
+        freq.length < 3 ||
+        freq.length !== re.length ||
+        freq.length !== im.length ||
+        !freq.every((f) => Number.isFinite(f) && f > 0) ||
+        !re.every(Number.isFinite) ||
+        !im.every(Number.isFinite) ||
+        typeof fileName !== "string"
+      )
+        throw new Error("Invalid measured spectrum");
+    }
+    if (tab.result !== null) {
+      if (!tab.result || typeof tab.result !== "object") throw new Error("Invalid fit result");
+      const r = tab.result;
+      if (
+        !Number.isFinite(r.chi2) ||
+        !Number.isInteger(r.iterations) ||
+        !Number.isInteger(r.points) ||
+        typeof r.converged !== "boolean" ||
+        !r.stdErr ||
+        !PARAM_KEYS.every((k) => Number.isFinite(r.values?.[k]) && Number.isFinite(r.start?.[k]))
+      )
+        throw new Error("Invalid fit result");
+      // JSON encodes unavailable (NaN) standard errors as null.
+      for (const k of PARAM_KEYS) if (r.stdErr[k] === null) r.stdErr[k] = NaN;
+    }
+    if (
+      tab.underlay &&
+      (typeof tab.underlay.src !== "string" ||
+        typeof tab.underlay.name !== "string" ||
+        !Number.isFinite(tab.underlay.opacity) ||
+        tab.underlay.opacity < 0 ||
+        tab.underlay.opacity > 1 ||
+        typeof tab.underlay.visible !== "boolean" ||
+        typeof tab.underlay.front !== "boolean")
+    )
+      throw new Error("Invalid underlay image");
+    return tab;
   });
   const active =
     raw.active === SUMMARY || tabs.some((t) => t.id === raw.active) ? raw.active! : tabs[0].id;
+  if (raw.name !== undefined && typeof raw.name !== "string")
+    throw new Error("Invalid project name");
   return { version: 1, name: raw.name || "EIS project", tabs, active };
 }
 
 // ---------- Store ----------
 
 const listeners = new Set<() => void>();
+export const BACKUP_KEY = "eis-voxel.project.backup";
+
+/** Set when the autosaved project could not be loaded; its text is kept under BACKUP_KEY. */
+export let loadFailure: string | null = null;
+
 let state: Project = load();
 
 function load(): Project {
@@ -166,8 +288,10 @@ function load(): Project {
   if (saved) {
     try {
       return deserialize(saved);
-    } catch {
-      /* fall through to a fresh project */
+    } catch (err) {
+      // Keep the unreadable project instead of letting autosave overwrite it.
+      loadFailure = (err as Error).message;
+      writeStorage(BACKUP_KEY, saved);
     }
   }
   return newProject();
@@ -214,10 +338,27 @@ export function updateTab(
 ): void {
   setProject((p) => ({
     ...p,
-    tabs: p.tabs.map((t) =>
-      t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t,
-    ),
+    tabs: p.tabs.map((t) => {
+      if (t.id !== id) return t;
+      const changes = typeof patch === "function" ? patch(t) : patch;
+      const next = { ...t, ...changes };
+      if (!("result" in changes) && !sameFitInputs(t, next)) next.result = null;
+      return next;
+    }),
   }));
+}
+
+/** Inputs that give a fitted result its meaning; display-only edits preserve it. */
+export function sameFitInputs(a: PressureTab, b: PressureTab): boolean {
+  return (
+    a.structure === b.structure &&
+    a.specs === b.specs &&
+    a.data === b.data &&
+    a.fit === b.fit &&
+    a.cellsPerParticle === b.cellsPerParticle &&
+    a.autoGb === b.autoGb &&
+    a.useCpe === b.useCpe
+  );
 }
 
 export function setActive(id: string): void {

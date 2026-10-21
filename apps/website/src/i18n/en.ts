@@ -54,6 +54,12 @@ export const en = {
     "Cells are classified by the mean brightness of the image under them: darkest → void, middle → GB, brightest → bulk.",
   "project.new": "New",
   "project.open": "Open…",
+  "project.demo": "Demo",
+  "project.confirmDemo":
+    "Load the demo project? The current project will be replaced (save it first if needed).",
+  "project.loadFailed":
+    "The autosaved project could not be loaded ({error}). It was kept as a backup; a new project was started.",
+  "project.downloadBackup": "Download backup",
   "project.save": "Save",
   "project.confirmNew": "Start a new project? Unsaved changes in the current project will be lost.",
   "project.openError": "Could not open project",
@@ -154,6 +160,33 @@ export const en = {
   "summary.areaFraction": "Area fraction",
   "summary.nyquist": "Nyquist plots (all pressures)",
   "summary.drt": "DRT (all pressures)",
+  "onb.skip": "Skip",
+  "onb.back": "Back",
+  "onb.next": "Next",
+  "onb.startEmpty": "Start empty",
+  "onb.loadDemo": "Load demo project",
+  "onb.help": "Help / tour",
+  "onb.welcome.title": "Welcome to EIS Voxel Network",
+  "onb.welcome.body":
+    "Simulate and fit impedance spectra of solid electrolytes whose grain boundaries and voids form a network, following the 2D voxel-network model of Eckhardt et al. (J. Electrochem. Soc. 2021; ACS Appl. Mater. Interfaces 2022).\nThe sample sits between two parallel-plate electrodes (top and bottom) with area A and thickness L. Each pressure gets its own tab, and a summary tab compares them.\nEverything runs locally in your browser; nothing is uploaded.",
+  "onb.model.title": "The voxel network",
+  "onb.model.body":
+    "The cross-section is a grid of square voxels — bulk, grain boundary (GB) or void — with a node at each centre. Neighbouring nodes are linked by half-voxel elements: bulk and GB are R‖C elements, voids are pure capacitors.\nGB voxels are δ-thick boundary layers drawn one voxel wide. Particles are squares of k×k voxels (voxel size d = Dp / k). Optionally a δ boundary is inserted automatically between k×k particles.",
+  "onb.model.bulk": "Within a grain",
+  "onb.model.gb": "Across a GB (δ)",
+  "onb.model.void": "Into a void",
+  "onb.draw.title": "Draw the microstructure",
+  "onb.draw.body":
+    "Paint bulk / GB / void with the pen, rectangle or fill tool on the snapping grid (shortcuts B, G, V and P, R, F; Ctrl/⌘+Z to undo). The generator creates square grains with GB lines and random pores.\nLoad an SEM image (jpg, png, svg or tiff) as a semi-transparent tracing aid, adjust its opacity with the slider, or let “Trace” classify the cells by brightness.",
+  "onb.data.title": "Load data and set parameters",
+  "onb.data.body":
+    "Drop a CSV / TXT / BioLogic .mpt file with f, Z′ and Z″ (−Z″ is detected automatically). Choose a material preset, then set each parameter's value, whether it is fitted and its bounds. Geometry (A, L, particle size) and an optional blocking-electrode CPE are part of the model.",
+  "onb.fit.title": "Fit and inspect",
+  "onb.fit.body":
+    "Press Fit to run a Levenberg–Marquardt fit of the full network in the background. The Nyquist plot (1:1), Bode plot, DRT, capacitance and permittivity show measurement and model side by side; drag to zoom, double-click to reset.\nFigures follow the ACS guidelines (Arial, inward mirrored ticks) and export as SVG, 600 dpi PNG or CSV.",
+  "onb.tabs.title": "Pressure series and summary",
+  "onb.tabs.body":
+    "Add a tab for every stack pressure — a new tab starts from the previous one's model and parameters. The Σ Summary tab plots the fitted conductivities, resistances, permittivities and void fractions against pressure.\nProjects are saved automatically in this browser; use Save / Open to keep them as files. Try the demo project to see a complete LLZO pressure series.",
   "export.svgHint": "Export as vector SVG (3.25 in, ACS single column)",
   "export.pngHint": "Export as PNG at 600 dpi",
 } as const;

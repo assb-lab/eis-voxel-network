@@ -2,7 +2,7 @@ import { logFrequencies, specValues, toModelParams, type ParamKey } from "@eis/c
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
-import { downloadText, seriesCsv } from "../plot/export.ts";
+import { csvCell, downloadText, seriesCsv } from "../plot/export.ts";
 import { CATEGORICAL, sequential } from "../plot/palette.ts";
 import { Plot, type MarkerShape, type Series } from "../plot/Plot.tsx";
 import { PlotCard } from "../plot/PlotCard.tsx";
@@ -20,16 +20,13 @@ interface Row {
   sim: SimulateResult | null;
 }
 
-function useSummary(tabs: PressureTab[]): Row[] {
+function useSummary(tabs: PressureTab[]): { rows: Row[]; errors: string[] } {
   const [sims, setSims] = useState<Record<string, SimulateResult>>({});
-  const key = tabs
-    .map(
-      (t) =>
-        `${t.id}:${JSON.stringify(specValues(t.specs))}:${t.structure.cells.length}:${t.data?.freq.length}`,
-    )
-    .join("|");
+  const [computedTabs, setComputedTabs] = useState<PressureTab[] | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
   useEffect(() => {
     let alive = true;
+    const failures: string[] = [];
     void Promise.all(
       tabs.map((t) =>
         simulateAsync({
@@ -39,15 +36,27 @@ function useSummary(tabs: PressureTab[]): Row[] {
           measured: t.data,
           lambda: t.drtLambda,
           currentAt: null,
-        }).then((r) => [t.id, r] as const),
+        })
+          .then((r) => [t.id, r] as const)
+          .catch((error: Error) => {
+            failures.push(`${tabTitle(t)}: ${error.message}`);
+            return null;
+          }),
       ),
-    ).then((entries) => alive && setSims(Object.fromEntries(entries)));
+    ).then((entries) => {
+      if (!alive) return;
+      setSims(Object.fromEntries(entries.filter((entry) => entry !== null)));
+      setComputedTabs(tabs);
+      setErrors(failures);
+    });
     return () => {
       alive = false;
     };
-    // `key` captures every input that changes the simulations.
-  }, [key]);
-  return tabs.map((tab) => ({ tab, sim: sims[tab.id] ?? null }));
+  }, [tabs]);
+  return {
+    rows: tabs.map((tab) => ({ tab, sim: computedTabs === tabs ? (sims[tab.id] ?? null) : null })),
+    errors: computedTabs === tabs ? errors : [],
+  };
 }
 
 /** Marker + connecting line for a quantity vs pressure. */
@@ -65,7 +74,7 @@ export function SummaryView({ project }: { project: Project }) {
     () => [...project.tabs].sort((a, b) => a.pressure - b.pressure),
     [project.tabs],
   );
-  const rows = useSummary(tabs);
+  const { rows, errors } = useSummary(tabs);
   const P = rows.map((r) => r.tab.pressure);
   const v = (k: ParamKey) => rows.map((r) => r.tab.specs[k].value);
   const err = (k: ParamKey) => rows.map((r) => r.tab.result?.stdErr[k] ?? NaN);
@@ -201,8 +210,8 @@ export function SummaryView({ project }: { project: Project }) {
 
   const csv = () => {
     const plain = (s: string) => s.replace(/[$_{}^]/g, "");
-    const lines = [columns.map((c) => `"${plain(c.head)}"`).join(",")];
-    for (const r of rows) lines.push(columns.map((c) => `"${c.csv(r)}"`).join(","));
+    const lines = [columns.map((c) => csvCell(plain(c.head))).join(",")];
+    for (const r of rows) lines.push(columns.map((c) => csvCell(c.csv(r))).join(","));
     return lines.join("\n") + "\n";
   };
 
@@ -221,6 +230,11 @@ export function SummaryView({ project }: { project: Project }) {
           </button>
         </h2>
         <p className="hint small muted">{t("summary.hint")}</p>
+        {errors.map((error, i) => (
+          <p key={i} className="error small" role="alert">
+            {error}
+          </p>
+        ))}
         <div className="table-scroll">
           <table className="summary-table">
             <thead>
@@ -360,13 +374,7 @@ export function SummaryView({ project }: { project: Project }) {
           title={t("summary.nyquist")}
           name="summary_nyquist"
           className="span-2"
-          csv={() =>
-            seriesCsv(
-              nyq.filter((s) => s.kind === "marker"),
-              "Z'/Ohm",
-              "-Z''/Ohm",
-            )
-          }
+          csv={() => seriesCsv(nyq, "Z'/Ohm", "-Z''/Ohm")}
         >
           {(ref) => (
             <Plot

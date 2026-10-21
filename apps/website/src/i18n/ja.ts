@@ -57,6 +57,12 @@ export const ja: Record<MessageKey, string> = {
     "各セル下の画像の平均輝度で分類します: 最も暗い → Void、中間 → 粒界、明るい → バルク。",
   "project.new": "新規",
   "project.open": "開く…",
+  "project.demo": "デモ",
+  "project.confirmDemo":
+    "デモプロジェクトを読み込みますか？ 現在のプロジェクトは置き換えられます（必要なら先に保存してください）。",
+  "project.loadFailed":
+    "自動保存されたプロジェクトを読み込めませんでした（{error}）。バックアップとして保持し、新しいプロジェクトを開始しました。",
+  "project.downloadBackup": "バックアップをダウンロード",
   "project.save": "保存",
   "project.confirmNew": "新しいプロジェクトを開始しますか？ 保存していない変更は失われます。",
   "project.openError": "プロジェクトを開けませんでした",
@@ -154,6 +160,33 @@ export const ja: Record<MessageKey, string> = {
   "summary.areaFraction": "面積率",
   "summary.nyquist": "ナイキストプロット（全圧力）",
   "summary.drt": "DRT（全圧力）",
+  "onb.skip": "スキップ",
+  "onb.back": "戻る",
+  "onb.next": "次へ",
+  "onb.startEmpty": "空のプロジェクトで開始",
+  "onb.loadDemo": "デモプロジェクトを読み込む",
+  "onb.help": "ヘルプ / ツアー",
+  "onb.welcome.title": "EIS Voxel Network へようこそ",
+  "onb.welcome.body":
+    "粒界と void がネットワークを形成した固体電解質のインピーダンスを、Eckhardt ら（J. Electrochem. Soc. 2021; ACS Appl. Mater. Interfaces 2022）の 2D voxel ネットワークモデルでシミュレーション・フィッティングします。\n試料は上下の平行平板電極（面積 A、厚み L）に挟まれています。圧力ごとにタブを作り、サマリータブで比較できます。\n計算はすべてブラウザ内で行われ、データは送信されません。",
+  "onb.model.title": "voxel ネットワーク",
+  "onb.model.body":
+    "断面を正方形 voxel（バルク・粒界・void）のグリッドで表し、各 voxel の中心にノードを置きます。隣接ノード間は半 voxel 分の素子で結ばれ、バルクと粒界は R‖C、void は容量のみです。\n粒界 voxel は 1 セル幅で描きますが、物理的には厚み δ の層として扱います。粒子は k×k voxel の正方形（voxel サイズ d = Dp / k）。k×k 粒子間に δ 粒界を自動挿入することもできます。",
+  "onb.model.bulk": "粒内",
+  "onb.model.gb": "粒界 (δ) を横切る",
+  "onb.model.void": "void へ",
+  "onb.draw.title": "微細構造を描く",
+  "onb.draw.body":
+    "グリッドにスナップするペン・矩形・塗りつぶしでバルク / 粒界 / void を描きます（ショートカット B, G, V と P, R, F、Ctrl/⌘+Z で元に戻す）。自動生成で正方形粒子＋粒界ライン＋ランダムな空孔を作れます。\nSEM 画像（jpg, png, svg, tiff）を半透明の下敷きとして読み込み、スライダーで不透明度を調整できます。「トレース」で輝度からセルを自動分類することもできます。",
+  "onb.data.title": "データとパラメータ",
+  "onb.data.body":
+    "f, Z′, Z″ を含む CSV / TXT / BioLogic .mpt をドロップします（−Z″ は自動判定）。材料プリセットを選び、各パラメータの値・フィット対象か・上下限を設定します。形状（A, L, 粒子サイズ）とブロッキング電極の CPE もモデルに含まれます。",
+  "onb.fit.title": "フィットと確認",
+  "onb.fit.body":
+    "「フィット」でネットワーク全体の Levenberg–Marquardt フィットをバックグラウンドで実行します。ナイキスト（1:1）、ボード線図、DRT、キャパシタンス、誘電率で測定とモデルを比較できます。ドラッグでズーム、ダブルクリックで戻ります。\n図は ACS ガイドライン（Arial、内向き・ミラー目盛り）に準拠し、SVG・600 dpi PNG・CSV で出力できます。",
+  "onb.tabs.title": "圧力シリーズとサマリー",
+  "onb.tabs.body":
+    "圧力ごとにタブを追加します。新しいタブは直前のタブのモデルとパラメータを引き継ぎます。Σ サマリーでは伝導率・抵抗・誘電率・void 率などを圧力に対してプロットします。\nプロジェクトはブラウザに自動保存されます。「保存 / 開く」でファイルとして保管できます。デモプロジェクトで LLZO の圧力シリーズ一式を試せます。",
   "export.svgHint": "ベクター SVG で出力（3.25 in, ACS 1 段幅）",
   "export.pngHint": "600 dpi の PNG で出力",
 };
