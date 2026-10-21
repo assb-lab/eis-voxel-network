@@ -1,4 +1,11 @@
-import { PRESETS, areaSpecificGb, type ParamKey, type ParamSpec, type ParamSpecs } from "@eis/core";
+import {
+  PRESETS,
+  areaSpecificGb,
+  canCorrectEnds,
+  type ParamKey,
+  type ParamSpec,
+  type ParamSpecs,
+} from "@eis/core";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
@@ -290,6 +297,15 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
             onChange={(e) => updateTab(tab.id, { autoGb: e.target.checked })}
           />
           {t("param.autoGb")}
+        </label>
+        <label className="inline" title={t("param.endCorrectionHint")}>
+          <input
+            type="checkbox"
+            checked={tab.endCorrection ?? false}
+            disabled={busy || !canCorrectEnds(tab.structure, tab)}
+            onChange={(e) => updateTab(tab.id, { endCorrection: e.target.checked })}
+          />
+          {t("param.endCorrection")}
         </label>
         <label className="inline">
           <input

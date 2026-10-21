@@ -22,6 +22,9 @@ export const ja: Record<MessageKey, string> = {
     "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A)。全セルから換算した見かけの比誘電率で、電極分極も含みます。DRT の切替では変わりません。",
   "drt.source": "DRT の対象",
   "contact.title": "電極の接触と界面空隙",
+  "param.endCorrection": "端面半粒界補正（規則粒子）",
+  "param.endCorrectionHint":
+    "既定は有限端面。補正オンでは上下のBulk端面にδ/2の仮想粒界を加え、規則粒子の粒界密度を補います。周期境界ではありません。自動k×k粒界オン・縦セル数がkの倍数・旧GBセルなし・接触マスクなしが条件で、条件を外れる編集では解除します。",
   "contact.enable": "独立した界面接触マスクを使用",
   "contact.hint":
     "列番号を押して接触（青）／空隙を切替。δ_gap は試料厚さから独立し、有効化時の初期値は L/5000 です。値は固定入力でフィットしません。0 nm は完全接触と同じ電気的極限です。内部の Void と一括 CPE は別に保持します。",
@@ -92,7 +95,7 @@ export const ja: Record<MessageKey, string> = {
   "model.gen.seed": "シード",
   "model.gen.run": "生成",
   "model.gen.hint":
-    "指定サイズの正方形粒子をつくり、粒子間の voxel 境界に粒界を置き、ランダムに成長させた空孔を配置します。",
+    "指定サイズの正方形粒子と空孔を生成します。生成時にセル/粒子 k を指定サイズ g に合わせ、物理粒径 D_p を維持します。元に戻す/やり直すは構造と k を一緒に復元します。",
   "model.image.load": "画像を読み込む…",
   "model.image.show": "表示",
   "model.image.opacity": "不透明度",

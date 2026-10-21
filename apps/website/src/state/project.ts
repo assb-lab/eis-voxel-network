@@ -9,6 +9,7 @@ import {
   findPreset,
   generateGrains,
   validContacts,
+  canCorrectEnds,
   type ElectrodeContacts,
   type FitResult,
   type Macroscopic,
@@ -59,6 +60,7 @@ export interface Process {
 }
 
 export interface PressureTab {
+  endCorrection?: boolean;
   electrodes?: ElectrodeContacts;
   id: string;
   processId: string;
@@ -323,6 +325,11 @@ export function deserialize(text: string): Project {
     if (!validFitSettings(tab.fit)) throw new Error("Invalid fit settings");
     if (tab.electrodes !== undefined && !validContacts(tab.electrodes, nx))
       throw new Error("Invalid electrode contacts");
+    if (
+      (tab.endCorrection !== undefined && typeof tab.endCorrection !== "boolean") ||
+      (tab.endCorrection && !canCorrectEnds(tab.structure, tab))
+    )
+      throw new Error("Invalid representative end correction");
     if (tab.data !== null) {
       if (!tab.data || typeof tab.data !== "object") throw new Error("Invalid measured spectrum");
       const { freq, re, im, fileName } = tab.data;
@@ -488,6 +495,7 @@ export function updateTab(
       if (t.id !== id) return t;
       const changes = typeof patch === "function" ? patch(t) : patch;
       const next = { ...t, ...changes };
+      if (next.endCorrection && !canCorrectEnds(next.structure, next)) next.endCorrection = false;
       if (!("result" in changes) && !sameFitInputs(t, next)) next.result = null;
       return next;
     }),
@@ -504,7 +512,8 @@ export function sameFitInputs(a: PressureTab, b: PressureTab): boolean {
     a.cellsPerParticle === b.cellsPerParticle &&
     a.autoGb === b.autoGb &&
     a.useCpe === b.useCpe &&
-    a.electrodes === b.electrodes
+    a.electrodes === b.electrodes &&
+    a.endCorrection === b.endCorrection
   );
 }
 
@@ -534,6 +543,7 @@ function continueFrom(last: PressureTab, pressure: number, processId: string): P
   tab.cellsPerParticle = last.cellsPerParticle;
   tab.autoGb = last.autoGb;
   tab.useCpe = last.useCpe;
+  tab.endCorrection = last.endCorrection;
   if (last.electrodes) tab.electrodes = structuredClone(last.electrodes);
   tab.fit = { ...last.fit };
   tab.drtLambda = last.drtLambda;

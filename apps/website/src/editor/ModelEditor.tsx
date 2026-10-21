@@ -50,9 +50,10 @@ export interface Underlay {
 }
 
 export interface ModelEditorProps {
+  endCorrection?: boolean;
   electrodes?: ElectrodeContacts;
   structure: Structure;
-  onChange: (s: Structure) => void;
+  onChange: (s: Structure, cellsPerParticle?: number) => void;
   cellsPerParticle: number;
   autoGb: boolean;
   underlay: Underlay | null;
@@ -132,7 +133,7 @@ export function ModelEditor(props: ModelEditorProps) {
   const [showTrace, setShowTrace] = useState(false);
   const [showAdjust, setShowAdjust] = useState(false);
   const [gen, setGen] = useState({
-    grain: 3,
+    grain: props.cellsPerParticle,
     gbLines: true,
     voidFraction: 0.08,
     voidCluster: 3,
@@ -148,8 +149,8 @@ export function ModelEditor(props: ModelEditorProps) {
   const work = useRef<Structure | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
   const lastPt = useRef<{ u: number; v: number } | null>(null);
-  const past = useRef<Structure[]>([]);
-  const future = useRef<Structure[]>([]);
+  const past = useRef<{ s: Structure; k?: number }[]>([]);
+  const future = useRef<{ s: Structure; k?: number }[]>([]);
   const [, bump] = useState(0);
 
   useLayoutEffect(() => {
@@ -214,6 +215,7 @@ export function ModelEditor(props: ModelEditorProps) {
       rect,
       labels,
       electrodes: props.electrodes,
+      endCorrection: props.endCorrection,
     });
     // themeSignal is read so theme changes trigger a redraw.
     void themeSignal;
@@ -234,14 +236,18 @@ export function ModelEditor(props: ModelEditorProps) {
     labels,
     themeSignal,
     props.electrodes,
+    props.endCorrection,
   ]);
 
   useEffect(redraw, [redraw]);
 
   /** Commit new cells and/or boundaries (missing parts keep their current state). */
   const commit = useCallback(
-    (next: { cells?: Uint8Array; edges?: Structure["edges"] }) => {
-      past.current.push(snapshot(structure));
+    (next: { cells?: Uint8Array; edges?: Structure["edges"] }, cellsPerParticle?: number) => {
+      past.current.push({
+        s: snapshot(structure),
+        ...(cellsPerParticle !== undefined ? { k: props.cellsPerParticle } : {}),
+      });
       if (past.current.length > 100) past.current.shift();
       future.current = [];
       const s: Structure = {
@@ -250,10 +256,10 @@ export function ModelEditor(props: ModelEditorProps) {
         cells: next.cells ?? Uint8Array.from(structure.cells),
         edges: next.edges ?? copyEdges(edgesOf(structure)),
       };
-      onChange(voidGb ? withVoidBoundaries(s) : s);
+      onChange(voidGb ? withVoidBoundaries(s) : s, cellsPerParticle);
       bump((v) => v + 1);
     },
-    [structure, onChange, voidGb],
+    [structure, onChange, voidGb, props.cellsPerParticle],
   );
 
   /** Faces around voids that differ from the rule (e.g. in projects saved before it). */
@@ -277,19 +283,25 @@ export function ModelEditor(props: ModelEditorProps) {
 
   const undo = useCallback(() => {
     const prev = past.current.pop();
-    if (!prev || prev.nx !== structure.nx || prev.ny !== structure.ny) return;
-    future.current.push(snapshot(structure));
-    onChange(prev);
+    if (!prev || prev.s.nx !== structure.nx || prev.s.ny !== structure.ny) return;
+    future.current.push({
+      s: snapshot(structure),
+      ...(prev.k !== undefined ? { k: props.cellsPerParticle } : {}),
+    });
+    onChange(prev.s, prev.k);
     bump((v) => v + 1);
-  }, [structure, onChange]);
+  }, [structure, onChange, props.cellsPerParticle]);
 
   const redo = useCallback(() => {
     const next = future.current.pop();
-    if (!next || next.nx !== structure.nx || next.ny !== structure.ny) return;
-    past.current.push(snapshot(structure));
-    onChange(next);
+    if (!next || next.s.nx !== structure.nx || next.s.ny !== structure.ny) return;
+    past.current.push({
+      s: snapshot(structure),
+      ...(next.k !== undefined ? { k: props.cellsPerParticle } : {}),
+    });
+    onChange(next.s, next.k);
     bump((v) => v + 1);
-  }, [structure, onChange]);
+  }, [structure, onChange, props.cellsPerParticle]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -425,7 +437,7 @@ export function ModelEditor(props: ModelEditorProps) {
 
   const generate = () => {
     const s = generateGrains({ nx: structure.nx, ny: structure.ny, ...gen, voidGb });
-    commit({ cells: s.cells, edges: s.edges });
+    commit({ cells: s.cells, edges: s.edges }, gen.grain);
   };
 
   const onImage = async (file: File | undefined) => {
@@ -465,11 +477,12 @@ export function ModelEditor(props: ModelEditorProps) {
 
   const exportFigure = () =>
     downloadText(
-      `${props.name}_model.svg`,
+      `${props.name}_model${props.endCorrection ? "_end_corrected" : ""}.svg`,
       modelSvg(structure, themePalette(), {
         autoGb: props.autoGb,
         cellsPerParticle: props.cellsPerParticle,
         electrodes: props.electrodes,
+        endCorrection: props.endCorrection,
         labels: {
           bulk: t("model.bulk"),
           gb: t("model.gb"),
@@ -484,7 +497,11 @@ export function ModelEditor(props: ModelEditorProps) {
     );
 
   const exportPng = () =>
-    canvasRef.current?.toBlob((b) => b && downloadBlob(`${props.name}_model.png`, b));
+    canvasRef.current?.toBlob(
+      (b) =>
+        b &&
+        downloadBlob(`${props.name}_model${props.endCorrection ? "_end_corrected" : ""}.png`, b),
+    );
 
   return (
     <section className="card model-card">
@@ -704,7 +721,12 @@ export function ModelEditor(props: ModelEditorProps) {
               min={1}
               max={20}
               value={gen.grain}
-              onChange={(e) => setGen({ ...gen, grain: Math.max(1, Number(e.target.value)) })}
+              onChange={(e) =>
+                setGen({
+                  ...gen,
+                  grain: Math.min(20, Math.max(1, Math.round(Number(e.target.value)) || 1)),
+                })
+              }
               style={{ width: 52 }}
             />
           </label>

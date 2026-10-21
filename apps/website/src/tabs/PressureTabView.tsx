@@ -45,6 +45,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     autoGb: tab.autoGb,
     useCpe: tab.useCpe,
     electrodes: tab.electrodes,
+    endCorrection: tab.endCorrection,
   };
   const params = toModelParams(values, opts);
   const paramsKey = JSON.stringify(params);
@@ -165,10 +166,11 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
           <ModelEditor
             key={tab.id}
             structure={tab.structure}
-            onChange={(s: Structure) =>
+            onChange={(s: Structure, cellsPerParticle?: number) =>
               updateTab(tab.id, (cur) => ({
                 structure: s,
                 result: null,
+                ...(cellsPerParticle !== undefined ? { cellsPerParticle } : {}),
                 ...(cur.electrodes ? { electrodes: resizeContacts(cur.electrodes, s.nx) } : {}),
               }))
             }
@@ -179,6 +181,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
             current={showCurrent ? sim?.current : null}
             name={fileStem(tab)}
             electrodes={tab.electrodes}
+            endCorrection={tab.endCorrection}
           />
         </div>
         <section className="card current-card">

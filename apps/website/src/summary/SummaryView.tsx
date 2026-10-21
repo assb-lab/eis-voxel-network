@@ -291,6 +291,11 @@ export function SummaryView({ project }: { project: Project }) {
     },
     { head: "P (MPa)", get: (r) => String(r.tab.pressure), csv: (r) => String(r.tab.pressure) },
     { head: t("tab.label"), get: (r) => tabTitle(r.tab), csv: (r) => tabTitle(r.tab) },
+    {
+      head: t("param.endCorrection"),
+      get: (r) => (r.tab.endCorrection ? "½GB" : "—"),
+      csv: (r) => String(!!r.tab.endCorrection),
+    },
     ...(["top", "bottom"] as const).map((side) => {
       const value = (r: Row) => {
         const m = r.tab.electrodes?.[side].mask;

@@ -37,6 +37,7 @@ export interface ParamSpec {
 export type ParamSpecs = Record<ParamKey, ParamSpec>;
 
 export interface ModelOptions {
+  endCorrection?: boolean;
   electrodes?: ElectrodeContacts;
   cellsPerParticle: number;
   autoGb: boolean;
@@ -99,6 +100,7 @@ export function toModelParams(values: Record<ParamKey, number>, opts: ModelOptio
     cellsPerParticle: opts.cellsPerParticle,
     autoGb: opts.autoGb,
     ...(opts.electrodes ? { electrodes: opts.electrodes } : {}),
+    ...(opts.endCorrection ? { endCorrection: true } : {}),
   };
 }
 

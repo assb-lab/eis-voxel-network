@@ -91,6 +91,7 @@ export function heat(t: number): string {
 }
 
 export interface DrawOptions {
+  endCorrection?: boolean;
   electrodes?: ElectrodeContacts;
   palette: Palette;
   /** Implicit particle boundaries between k×k blocks. */
@@ -264,6 +265,11 @@ export function drawModel(
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   ctx.fillText(o.labels.area, gx + W / 2, gy - g.electrode - 6);
+  if (o.endCorrection) {
+    ctx.textAlign = "right";
+    ctx.fillText("½GB", gx + W, gy - g.electrode - 6);
+    ctx.textAlign = "center";
+  }
   const ax = gx - 14;
   ctx.beginPath();
   ctx.moveTo(ax, gy - g.electrode);
