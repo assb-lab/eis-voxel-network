@@ -1,0 +1,648 @@
+import { BULK, GB, VOID, countCells, generateGrains, resize, type Structure } from "@eis/core";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useT } from "../i18n/index.ts";
+import { useThemePref } from "../lib/theme.ts";
+import { downloadBlob, downloadText } from "../plot/export.ts";
+import { drawModel, geometry, hitCell, themePalette } from "./draw.ts";
+import { IMAGE_ACCEPT, cellLuminance, loadImage, loadImageFile, traceStructure } from "./image.ts";
+import { modelSvg } from "./modelSvg.ts";
+import { fillRect, floodFill, lineCells, paintBrush } from "./tools.ts";
+
+export interface Underlay {
+  src: string;
+  name: string;
+  opacity: number;
+  visible: boolean;
+  front: boolean;
+}
+
+export interface ModelEditorProps {
+  structure: Structure;
+  onChange: (s: Structure) => void;
+  cellsPerParticle: number;
+  autoGb: boolean;
+  underlay: Underlay | null;
+  onUnderlayChange: (u: Underlay | null) => void;
+  /** Normalised current density per cell, shown as a heat map when given. */
+  current?: Float64Array | null;
+  name: string;
+}
+
+type Tool = "pen" | "rect" | "fill";
+const TYPES = [BULK, GB, VOID] as const;
+const MAX_GRID = 96;
+
+function useDarkSignal(): number {
+  // Re-render when the effective colour scheme changes (theme pref or OS).
+  const pref = useThemePref();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const on = () => setN((v) => v + 1);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  return n + (pref === "dark" ? 1000 : pref === "light" ? 2000 : 0);
+}
+
+export function ModelEditor(props: ModelEditorProps) {
+  const t = useT();
+  const { structure, onChange, underlay } = props;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [width, setWidth] = useState(480);
+  const [tool, setTool] = useState<Tool>("pen");
+  const [paint, setPaint] = useState<number>(VOID);
+  const [brush, setBrush] = useState(1);
+  const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
+  const [rect, setRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [showGen, setShowGen] = useState(false);
+  const [showTrace, setShowTrace] = useState(false);
+  const [gen, setGen] = useState({
+    grain: 3,
+    gbLines: true,
+    voidFraction: 0.08,
+    voidCluster: 3,
+    seed: 1,
+  });
+  const [trace, setTrace] = useState({ voidBelow: 0.3, gbBelow: 0.3, invert: false });
+  const [error, setError] = useState<string | null>(null);
+  const themeSignal = useDarkSignal();
+
+  // Working copy while dragging; committed on pointer up.
+  const work = useRef<Uint8Array | null>(null);
+  const last = useRef<{ x: number; y: number } | null>(null);
+  const past = useRef<Uint8Array[]>([]);
+  const future = useRef<Uint8Array[]>([]);
+  const [, bump] = useState(0);
+
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
+    ro.observe(el);
+    setWidth(el.clientWidth);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    if (underlay?.src)
+      loadImage(underlay.src)
+        .then((img) => alive && setImage(img))
+        .catch(() => alive && setImage(null));
+    else setImage(null);
+    return () => {
+      alive = false;
+    };
+  }, [underlay?.src]);
+
+  const geo = useMemo(
+    () => geometry(structure, width, Math.min(620, Math.max(320, width * 1.1))),
+    [structure, width],
+  );
+
+  const labels = useMemo(
+    () => ({
+      area: "A",
+      thickness: "L",
+      top: t("model.electrodeTop"),
+      bottom: t("model.electrodeBottom"),
+    }),
+    [t],
+  );
+
+  const redraw = useCallback(() => {
+    const c = canvasRef.current;
+    if (!c) return;
+    const dpr = window.devicePixelRatio || 1;
+    c.width = Math.round(geo.width * dpr);
+    c.height = Math.round(geo.height * dpr);
+    c.style.width = `${geo.width}px`;
+    c.style.height = `${geo.height}px`;
+    const ctx = c.getContext("2d")!;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const s = work.current ? { ...structure, cells: work.current } : structure;
+    drawModel(ctx, s, geo, {
+      palette: themePalette(),
+      autoGb: props.autoGb,
+      cellsPerParticle: props.cellsPerParticle,
+      image: underlay?.visible ? image : null,
+      imageOpacity: underlay?.opacity ?? 0.5,
+      imageInFront: underlay?.front ?? true,
+      current: props.current,
+      hover: hover ? { ...hover, size: tool === "pen" ? brush : 1 } : null,
+      rect,
+      labels,
+    });
+    // themeSignal is read so theme changes trigger a redraw.
+    void themeSignal;
+  }, [
+    geo,
+    structure,
+    props.autoGb,
+    props.cellsPerParticle,
+    props.current,
+    underlay,
+    image,
+    hover,
+    rect,
+    tool,
+    brush,
+    labels,
+    themeSignal,
+  ]);
+
+  useEffect(redraw, [redraw]);
+
+  const commit = useCallback(
+    (cells: Uint8Array) => {
+      past.current.push(Uint8Array.from(structure.cells));
+      if (past.current.length > 100) past.current.shift();
+      future.current = [];
+      onChange({ nx: structure.nx, ny: structure.ny, cells });
+      bump((v) => v + 1);
+    },
+    [structure, onChange],
+  );
+
+  const undo = useCallback(() => {
+    const prev = past.current.pop();
+    if (!prev || prev.length !== structure.cells.length) return;
+    future.current.push(Uint8Array.from(structure.cells));
+    onChange({ ...structure, cells: prev });
+    bump((v) => v + 1);
+  }, [structure, onChange]);
+
+  const redo = useCallback(() => {
+    const next = future.current.pop();
+    if (!next || next.length !== structure.cells.length) return;
+    past.current.push(Uint8Array.from(structure.cells));
+    onChange({ ...structure, cells: next });
+    bump((v) => v + 1);
+  }, [structure, onChange]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+      const mod = e.metaKey || e.ctrlKey;
+      if (mod && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) redo();
+        else undo();
+        return;
+      }
+      if (mod) return;
+      const k = e.key.toLowerCase();
+      if (k === "b") setPaint(BULK);
+      else if (k === "g") setPaint(GB);
+      else if (k === "v") setPaint(VOID);
+      else if (k === "p") setTool("pen");
+      else if (k === "r") setTool("rect");
+      else if (k === "f") setTool("fill");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [undo, redo]);
+
+  const cellFromEvent = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return hitCell(geo, structure, e.clientX - r.left, e.clientY - r.top);
+  };
+
+  const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.button !== 0) return;
+    const c = cellFromEvent(e);
+    if (!c) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const cells = Uint8Array.from(structure.cells);
+    if (tool === "fill") {
+      floodFill(cells, structure.nx, structure.ny, c.x, c.y, paint);
+      commit(cells);
+      return;
+    }
+    work.current = cells;
+    if (tool === "pen") {
+      paintBrush(cells, structure.nx, structure.ny, c.x, c.y, brush, paint);
+      last.current = c;
+      redraw();
+    } else {
+      setRect({ x0: c.x, y0: c.y, x1: c.x, y1: c.y });
+    }
+  };
+
+  const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const c = cellFromEvent(e);
+    setHover(c);
+    if (!c || !work.current) return;
+    if (tool === "pen" && last.current) {
+      for (const [x, y] of lineCells(last.current.x, last.current.y, c.x, c.y))
+        paintBrush(work.current, structure.nx, structure.ny, x, y, brush, paint);
+      last.current = c;
+      redraw();
+    } else if (tool === "rect" && rect) {
+      setRect({ ...rect, x1: c.x, y1: c.y });
+    }
+  };
+
+  const onUp = () => {
+    const cells = work.current;
+    if (!cells) return;
+    if (tool === "rect" && rect)
+      fillRect(cells, structure.nx, rect.x0, rect.y0, rect.x1, rect.y1, paint);
+    work.current = null;
+    last.current = null;
+    setRect(null);
+    commit(cells);
+  };
+
+  const setSize = (nx: number, ny: number) => {
+    nx = Math.max(2, Math.min(MAX_GRID, Math.round(nx) || 2));
+    ny = Math.max(2, Math.min(MAX_GRID, Math.round(ny) || 2));
+    if (nx === structure.nx && ny === structure.ny) return;
+    past.current = [];
+    future.current = [];
+    onChange(resize(structure, nx, ny));
+  };
+
+  const generate = () => {
+    const s = generateGrains({ nx: structure.nx, ny: structure.ny, ...gen });
+    commit(s.cells);
+  };
+
+  const onImage = async (file: File | undefined) => {
+    if (!file) return;
+    setError(null);
+    try {
+      const src = await loadImageFile(file);
+      props.onUnderlayChange({ src, name: file.name, opacity: 0.5, visible: true, front: true });
+    } catch (err) {
+      setError(`${t("model.imageError")}: ${(err as Error).message}`);
+    }
+  };
+
+  const applyTrace = async () => {
+    if (!underlay) return;
+    const lum = await cellLuminance(underlay.src, structure.nx, structure.ny);
+    commit(traceStructure(lum, structure.nx, structure.ny, trace).cells);
+  };
+
+  const counts = countCells(structure);
+  const total = structure.nx * structure.ny;
+  const pct = (n: number) => `${((100 * n) / total).toFixed(1)}%`;
+  const typeLabel = (c: number) =>
+    c === GB ? t("model.gb") : c === VOID ? t("model.void") : t("model.bulk");
+
+  const exportFigure = () =>
+    downloadText(
+      `${props.name}_model.svg`,
+      modelSvg(structure, themePalette(), {
+        autoGb: props.autoGb,
+        cellsPerParticle: props.cellsPerParticle,
+        labels: {
+          bulk: t("model.bulk"),
+          gb: t("model.gb"),
+          void: t("model.void"),
+          top: t("model.electrodeTop"),
+          bottom: t("model.electrodeBottom"),
+          area: "A",
+          thickness: "L",
+        },
+      }),
+      "image/svg+xml",
+    );
+
+  const exportPng = () =>
+    canvasRef.current?.toBlob((b) => b && downloadBlob(`${props.name}_model.png`, b));
+
+  return (
+    <section className="card model-card">
+      <h2>
+        {t("model.title")}
+        <span className="spacer" />
+        <button
+          type="button"
+          className="btn small"
+          onClick={exportFigure}
+          title={t("export.svgHint")}
+        >
+          SVG
+        </button>
+        <button type="button" className="btn small" onClick={exportPng}>
+          PNG
+        </button>
+      </h2>
+
+      <div className="editor-toolbar">
+        <div className="segmented" role="group" aria-label={t("model.material")}>
+          {TYPES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={paint === c}
+              onClick={() => setPaint(c)}
+              title={`${typeLabel(c)} (${c === BULK ? "B" : c === GB ? "G" : "V"})`}
+            >
+              <span className={`swatch swatch-${c}`} />
+              {typeLabel(c)}
+            </button>
+          ))}
+        </div>
+        <div className="segmented" role="group" aria-label={t("model.tool")}>
+          {(["pen", "rect", "fill"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={tool === k}
+              onClick={() => setTool(k)}
+              title={`${t(`model.tool.${k}`)} (${k[0].toUpperCase()})`}
+            >
+              {t(`model.tool.${k}`)}
+            </button>
+          ))}
+        </div>
+        {tool === "pen" && (
+          <label className="inline">
+            {t("model.brush")}
+            <select value={brush} onChange={(e) => setBrush(Number(e.target.value))}>
+              {[1, 2, 3, 5].map((n) => (
+                <option key={n} value={n}>
+                  {n}×{n}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <button
+          type="button"
+          className="btn small"
+          onClick={undo}
+          disabled={!past.current.length}
+          title="Ctrl/⌘+Z"
+        >
+          ↶ {t("model.undo")}
+        </button>
+        <button
+          type="button"
+          className="btn small"
+          onClick={redo}
+          disabled={!future.current.length}
+          title="Ctrl/⌘+Shift+Z"
+        >
+          ↷ {t("model.redo")}
+        </button>
+      </div>
+
+      <div className="editor-canvas" ref={wrapRef}>
+        <canvas
+          ref={canvasRef}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={onUp}
+          onPointerCancel={onUp}
+          onPointerLeave={() => setHover(null)}
+          aria-label={t("model.title")}
+        />
+      </div>
+
+      <div className="editor-stats small">
+        <span>
+          <span className="swatch swatch-0" /> {t("model.bulk")} {pct(counts.bulk)}
+        </span>
+        <span>
+          <span className="swatch swatch-1" /> {t("model.gb")} {pct(counts.gb)}
+        </span>
+        <span>
+          <span className="swatch swatch-2" /> {t("model.void")} {pct(counts.void)}
+        </span>
+        {hover && (
+          <span className="muted">
+            ({hover.x}, {hover.y}) {typeLabel(structure.cells[hover.y * structure.nx + hover.x])}
+          </span>
+        )}
+      </div>
+
+      <div className="editor-row">
+        <label className="inline">
+          N<sub>x</sub>
+          <input
+            type="number"
+            min={2}
+            max={MAX_GRID}
+            value={structure.nx}
+            onChange={(e) => setSize(Number(e.target.value), structure.ny)}
+            style={{ width: 56 }}
+          />
+        </label>
+        <label className="inline">
+          N<sub>y</sub>
+          <input
+            type="number"
+            min={2}
+            max={MAX_GRID}
+            value={structure.ny}
+            onChange={(e) => setSize(structure.nx, Number(e.target.value))}
+            style={{ width: 56 }}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => commit(new Uint8Array(total).fill(BULK))}
+        >
+          {t("model.clear")}
+        </button>
+        <button
+          type="button"
+          className={`btn small ${showGen ? "active" : ""}`}
+          onClick={() => setShowGen(!showGen)}
+        >
+          {t("model.generator")}
+        </button>
+      </div>
+
+      {showGen && (
+        <div className="subpanel">
+          <label className="inline">
+            {t("model.gen.grain")}
+            <input
+              type="number"
+              min={1}
+              max={20}
+              value={gen.grain}
+              onChange={(e) => setGen({ ...gen, grain: Math.max(1, Number(e.target.value)) })}
+              style={{ width: 52 }}
+            />
+          </label>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={gen.gbLines}
+              onChange={(e) => setGen({ ...gen, gbLines: e.target.checked })}
+            />
+            {t("model.gen.gbLines")}
+          </label>
+          <label className="inline">
+            {t("model.gen.voidFraction")}
+            <input
+              type="number"
+              min={0}
+              max={90}
+              step={1}
+              value={Math.round(gen.voidFraction * 100)}
+              onChange={(e) => setGen({ ...gen, voidFraction: Number(e.target.value) / 100 })}
+              style={{ width: 52 }}
+            />
+            %
+          </label>
+          <label className="inline">
+            {t("model.gen.cluster")}
+            <input
+              type="number"
+              min={1}
+              max={30}
+              value={gen.voidCluster}
+              onChange={(e) => setGen({ ...gen, voidCluster: Math.max(1, Number(e.target.value)) })}
+              style={{ width: 52 }}
+            />
+          </label>
+          <label className="inline">
+            {t("model.gen.seed")}
+            <input
+              type="number"
+              value={gen.seed}
+              onChange={(e) => setGen({ ...gen, seed: Number(e.target.value) })}
+              style={{ width: 60 }}
+            />
+          </label>
+          <button type="button" className="btn small primary" onClick={generate}>
+            {t("model.gen.run")}
+          </button>
+          <p className="hint small muted">{t("model.gen.hint")}</p>
+        </div>
+      )}
+
+      <div className="editor-row underlay">
+        <label className="btn small file-btn">
+          {t("model.image.load")}
+          <input
+            type="file"
+            accept={IMAGE_ACCEPT}
+            onChange={(e) => {
+              void onImage(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        {underlay && (
+          <>
+            <span className="muted small ellipsis" title={underlay.name}>
+              {underlay.name}
+            </span>
+            <label className="inline">
+              <input
+                type="checkbox"
+                checked={underlay.visible}
+                onChange={(e) => props.onUnderlayChange({ ...underlay, visible: e.target.checked })}
+              />
+              {t("model.image.show")}
+            </label>
+            <label className="inline grow">
+              {t("model.image.opacity")}
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={Math.round(underlay.opacity * 100)}
+                onChange={(e) =>
+                  props.onUnderlayChange({ ...underlay, opacity: Number(e.target.value) / 100 })
+                }
+              />
+              <span className="num">{Math.round(underlay.opacity * 100)}%</span>
+            </label>
+            <div className="segmented" role="group">
+              <button
+                type="button"
+                aria-pressed={underlay.front}
+                onClick={() => props.onUnderlayChange({ ...underlay, front: true })}
+              >
+                {t("model.image.front")}
+              </button>
+              <button
+                type="button"
+                aria-pressed={!underlay.front}
+                onClick={() => props.onUnderlayChange({ ...underlay, front: false })}
+              >
+                {t("model.image.back")}
+              </button>
+            </div>
+            <button
+              type="button"
+              className={`btn small ${showTrace ? "active" : ""}`}
+              onClick={() => setShowTrace(!showTrace)}
+            >
+              {t("model.trace")}
+            </button>
+            <button
+              type="button"
+              className="btn small"
+              onClick={() => props.onUnderlayChange(null)}
+            >
+              {t("model.image.remove")}
+            </button>
+          </>
+        )}
+      </div>
+      {error && <p className="error small">{error}</p>}
+
+      {underlay && showTrace && (
+        <div className="subpanel">
+          <label className="inline grow">
+            {t("model.trace.void")}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(trace.voidBelow * 100)}
+              onChange={(e) => {
+                const v = Number(e.target.value) / 100;
+                setTrace({ ...trace, voidBelow: v, gbBelow: Math.max(v, trace.gbBelow) });
+              }}
+            />
+            <span className="num">{Math.round(trace.voidBelow * 100)}</span>
+          </label>
+          <label className="inline grow">
+            {t("model.trace.gb")}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={Math.round(trace.gbBelow * 100)}
+              onChange={(e) =>
+                setTrace({
+                  ...trace,
+                  gbBelow: Math.max(trace.voidBelow, Number(e.target.value) / 100),
+                })
+              }
+            />
+            <span className="num">{Math.round(trace.gbBelow * 100)}</span>
+          </label>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={trace.invert}
+              onChange={(e) => setTrace({ ...trace, invert: e.target.checked })}
+            />
+            {t("model.trace.invert")}
+          </label>
+          <button type="button" className="btn small primary" onClick={() => void applyTrace()}>
+            {t("model.trace.apply")}
+          </button>
+          <p className="hint small muted">{t("model.trace.hint")}</p>
+        </div>
+      )}
+    </section>
+  );
+}
