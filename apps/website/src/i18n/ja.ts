@@ -261,7 +261,7 @@ export const ja: Record<MessageKey, string> = {
   "explain.facesValue": "{gb} / {all}",
   "explain.rve": "5. 代表体積の確認",
   "explain.rveText":
-    "グリッド全体と、縦横それぞれ半分の 4 つの象限（Nx/2 × Ny/2）を同じ換算で比べます。象限から全体への変化は Nx・Ny を 2 倍にしたときの変化に相当し、象限の間のばらつきは、描いた微細構造のどの部分を選んだかへの依存の大きさを示します。",
+    "グリッド全体と、縦横それぞれ半分の 4 つの象限（Nx/2 × Ny/2）を同じ換算で比べます。差は（象限平均 − 全体）/ 全体、ばらつきは変動係数です。サイズへの依存を調べる目安で、より大きいグリッドでの収束を保証しません。奇数の縦横サイズでは中央の行・列を除きます。",
   "explain.rveRun": "確認する",
   "explain.rveRunning": "計算中…",
   "explain.rveWindow": "領域",
@@ -271,10 +271,10 @@ export const ja: Record<MessageKey, string> = {
   "explain.rve.bottomLeft": "左下",
   "explain.rve.bottomRight": "右下",
   "explain.rveNoPath": "導通なし",
-  "explain.rveChange": "象限 → 全体の変化",
+  "explain.rveChange": "象限平均の全体に対する相対差",
   "explain.rveSpread": "象限間のばらつき（変動係数）",
   "explain.rveNa": "粒界なし",
-  "explain.rveOverall.ok": "収束しています: Nx・Ny を 2 倍にしても変化は 5% 以内です。",
+  "explain.rveOverall.ok": "収束の目安内です: 相対差とばらつきがともに 5% 以内です。",
   "explain.rveOverall.fair": "境界的です: 5〜20% の変化があります。より大きいグリッドが安全です。",
   "explain.rveOverall.poor":
     "収束していません: 20% を超える変化があります（または導通しない象限があります）。グリッドや粒子数を増やしてください。",

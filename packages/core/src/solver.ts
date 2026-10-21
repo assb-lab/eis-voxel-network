@@ -93,6 +93,8 @@ export function buildNetwork(
     electrodes?: ElectrodeContacts;
     endCorrection?: boolean;
   },
+  /** Original voxel coordinates when solving a cropped window. */
+  origin: { x: number; y: number } = { x: 0, y: 0 },
 ): Network {
   const { nx, ny } = s;
   if (opts.endCorrection && !canCorrectEnds(s, opts))
@@ -142,7 +144,8 @@ export function buildNetwork(
       solid &&
       (hasBoundary(s, x1, y1, x2, y2) ||
         (opts.autoGb &&
-          (Math.floor(x1 / k) !== Math.floor(x2 / k) || Math.floor(y1 / k) !== Math.floor(y2 / k))))
+          (Math.floor((x1 + origin.x) / k) !== Math.floor((x2 + origin.x) / k) ||
+            Math.floor((y1 + origin.y) / k) !== Math.floor((y2 + origin.y) / k))))
     ) {
       kinds.push(K_GB_IFACE);
       gbLinks++;

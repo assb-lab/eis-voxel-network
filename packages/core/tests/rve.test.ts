@@ -8,6 +8,8 @@ import {
   hIndex,
   rveCheck,
   vIndex,
+  emptyEdges,
+  macroscopic,
   type ModelParams,
 } from "../src/index.ts";
 
@@ -95,4 +97,27 @@ test("contact masks are cropped with their columns", () => {
   });
   expect(r.windows.find((w) => w.id === "topLeft")!.connected).toBe(false);
   expect(r.windows.find((w) => w.id === "topRight")!.connected).toBe(true);
+});
+
+test("quadrants retain the original automatic grain-boundary positions", () => {
+  const s = filled(8, 10);
+  s.cells[7 * 8 + 6] = VOID;
+  const explicit = { ...s, edges: emptyEdges(s.nx, s.ny) };
+  // Materialize the original k=3 lattice as an independent reference.
+  for (let y = 0; y < s.ny; y++)
+    for (let x = 0; x < s.nx; x++) {
+      if (s.cells[y * s.nx + x] !== 0) continue;
+      if (x + 1 < s.nx && (x + 1) % 3 === 0 && s.cells[y * s.nx + x + 1] === 0)
+        explicit.edges.h[hIndex(s.nx, x, y)] = 1;
+      if (y + 1 < s.ny && (y + 1) % 3 === 0 && s.cells[(y + 1) * s.nx + x] === 0)
+        explicit.edges.v[vIndex(s.nx, x, y)] = 1;
+    }
+  const actual = rveCheck(s, { ...p, autoGb: true });
+  const reference = rveCheck(explicit, p);
+  actual.windows.forEach((w, i) => {
+    expect(w.metrics.rTotal).toBeCloseTo(reference.windows[i].metrics.rTotal, 8);
+    expect(w.metrics.gbInterfaceFraction).toBe(reference.windows[i].metrics.gbInterfaceFraction);
+  });
+  // A lower-right crop starts at (4,5), not at the lattice origin.
+  expect(reference.windows[4].metrics).toEqual(macroscopic(cropStructure(explicit, 4, 5, 4, 5), p));
 });

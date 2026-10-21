@@ -6,6 +6,7 @@ import {
   specValues,
   toModelParams,
   type ModelDescription,
+  type Structure,
 } from "@eis/core";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../i18n/index.ts";
@@ -205,23 +206,31 @@ export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () =
   const key = JSON.stringify(params);
   // params is captured through key.
   const m = useMemo(() => describeModel(tab.structure, params), [tab.structure, key]);
-  const [rve, setRve] = useState<{ key: string; result: RveCheck | null; error?: string } | null>(
-    null,
-  );
+  const [rve, setRve] = useState<{
+    key: string;
+    structure: Structure;
+    result: RveCheck | null;
+    error?: string;
+  } | null>(null);
   const rveKey = `${key}|${tab.structure.nx}|${tab.structure.ny}`;
   const runRve = () => {
-    setRve({ key: rveKey, result: null });
+    setRve({ key: rveKey, structure: tab.structure, result: null });
     // Let the "running" state paint before the (short) synchronous computation.
     setTimeout(() => {
       try {
-        setRve({ key: rveKey, result: rveCheck(tab.structure, params) });
+        setRve({ key: rveKey, structure: tab.structure, result: rveCheck(tab.structure, params) });
       } catch (err) {
-        setRve({ key: rveKey, result: null, error: (err as Error).message });
+        setRve({
+          key: rveKey,
+          structure: tab.structure,
+          result: null,
+          error: (err as Error).message,
+        });
       }
     }, 30);
   };
   // A result belongs to the structure and parameters it was computed for.
-  const rveNow = rve && rve.key === rveKey ? rve : null;
+  const rveNow = rve && rve.key === rveKey && rve.structure === tab.structure ? rve : null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

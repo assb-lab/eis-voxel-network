@@ -262,7 +262,7 @@ export const en = {
   "explain.facesValue": "{gb} / {all}",
   "explain.rve": "5. Is the grid large enough?",
   "explain.rveText":
-    "The grid is compared with its four quadrants (half of Nx and Ny each), converted to the sample in the same way. The change from the quadrants to the whole grid is what doubling Nx and Ny does; the spread between quadrants shows how much the result depends on which piece of microstructure was drawn.",
+    "The grid is compared with its four quadrants (half of Nx and Ny each), converted to the sample in the same way. The reported deviation is (quadrant mean − whole) / whole; spread is the coefficient of variation. This is a size-sensitivity check, not a guarantee for larger grids. Odd dimensions omit the central row or column.",
   "explain.rveRun": "Check",
   "explain.rveRunning": "Computing…",
   "explain.rveWindow": "Window",
@@ -272,10 +272,11 @@ export const en = {
   "explain.rve.bottomLeft": "Bottom left",
   "explain.rve.bottomRight": "Bottom right",
   "explain.rveNoPath": "no DC path",
-  "explain.rveChange": "Change, quadrants → whole",
+  "explain.rveChange": "Quadrant deviation relative to whole",
   "explain.rveSpread": "Spread between quadrants (CV)",
   "explain.rveNa": "no GB",
-  "explain.rveOverall.ok": "Converged: doubling Nx and Ny changes the result by 5 % or less.",
+  "explain.rveOverall.ok":
+    "Within the convergence guideline: deviation and spread are both at most 5 %.",
   "explain.rveOverall.fair": "Borderline: changes of 5–20 %. A larger grid would be safer.",
   "explain.rveOverall.poor":
     "Not converged: changes above 20 % (or a quadrant does not conduct). Use a larger grid or more grains.",

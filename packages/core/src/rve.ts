@@ -58,7 +58,7 @@ export interface RveSummary {
   quantity: RveQuantity;
   full: number;
   quadrantMean: number;
-  /** (quadrant mean − full) / full: the change from doubling Nx and Ny. */
+  /** (quadrant mean − full) / full: quadrant deviation relative to the full grid. */
   change: number;
   /** Coefficient of variation between the quadrants. */
   spread: number;
@@ -83,22 +83,23 @@ export function rveCheck(s: Structure, p: ModelParams): RveCheck {
   const w = Math.floor(s.nx / 2);
   const h = Math.floor(s.ny / 2);
   if (w < 1 || h < 1) throw new Error("The grid is too small to split into quadrants.");
-  const run = (id: RveWindow["id"], sub: Structure, x0: number): RveWindow => {
+  const run = (id: RveWindow["id"], sub: Structure, x0: number, y0: number): RveWindow => {
     const params: ModelParams = {
       ...p,
       ...(p.electrodes ? { electrodes: cropContacts(p.electrodes, x0, sub.nx) } : {}),
     };
     // The end correction applies to a window only where its own conditions hold.
-    params.endCorrection = !!p.endCorrection && canCorrectEnds(sub, params);
-    const metrics = macroscopic(sub, params);
+    const k = Math.max(1, Math.round(p.cellsPerParticle));
+    params.endCorrection = !!p.endCorrection && y0 % k === 0 && canCorrectEnds(sub, params);
+    const metrics = macroscopic(sub, params, { x: x0, y: y0 });
     return { id, nx: sub.nx, ny: sub.ny, metrics, connected: Number.isFinite(metrics.rTotal) };
   };
   const windows: RveWindow[] = [
-    run("full", s, 0),
-    run("topLeft", cropStructure(s, 0, 0, w, h), 0),
-    run("topRight", cropStructure(s, s.nx - w, 0, w, h), s.nx - w),
-    run("bottomLeft", cropStructure(s, 0, s.ny - h, w, h), 0),
-    run("bottomRight", cropStructure(s, s.nx - w, s.ny - h, w, h), s.nx - w),
+    run("full", s, 0, 0),
+    run("topLeft", cropStructure(s, 0, 0, w, h), 0, 0),
+    run("topRight", cropStructure(s, s.nx - w, 0, w, h), s.nx - w, 0),
+    run("bottomLeft", cropStructure(s, 0, s.ny - h, w, h), 0, s.ny - h),
+    run("bottomRight", cropStructure(s, s.nx - w, s.ny - h, w, h), s.nx - w, s.ny - h),
   ];
   const [full, ...quads] = windows;
   const rank = { ok: 0, fair: 1, poor: 2 } as const;
