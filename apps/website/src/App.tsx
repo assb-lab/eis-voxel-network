@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import logoUrl from "./assets/logo.svg";
 import { setLang, useLang, useT, type Lang } from "./i18n/index.ts";
+import { setFigSize, useFigSize, type FigSize } from "./lib/figsize.ts";
 import { setThemePref, useThemePref, type ThemePref } from "./lib/theme.ts";
 import { Onboarding, shouldShowOnboarding } from "./onboarding/Onboarding.tsx";
 import { readStorage } from "./lib/storage.ts";
@@ -21,6 +22,7 @@ import { PressureTabView } from "./tabs/PressureTabView.tsx";
 import { TabBar } from "./tabs/TabBar.tsx";
 
 const THEMES: ThemePref[] = ["auto", "light", "dark"];
+const FIG_SIZES: FigSize[] = ["m", "l", "xl"];
 const LANGS: { id: Lang; label: string }[] = [
   { id: "en", label: "EN" },
   { id: "ja", label: "日本語" },
@@ -86,6 +88,7 @@ export function App() {
   const t = useT();
   const theme = useThemePref();
   const lang = useLang();
+  const figSize = useFigSize();
   const project = useProject();
   const tab = project.tabs.find((x) => x.id === project.active) ?? project.tabs[0];
   const [tour, setTour] = useState(shouldShowOnboarding);
@@ -113,6 +116,23 @@ export function App() {
           ?
         </button>
         <div className="toolbar">
+          <div
+            className="segmented"
+            role="group"
+            aria-label={t("figsize.label")}
+            title={t("figsize.label")}
+          >
+            {FIG_SIZES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={figSize === s}
+                onClick={() => setFigSize(s)}
+              >
+                {t(`figsize.${s}`)}
+              </button>
+            ))}
+          </div>
           <div className="segmented" role="group" aria-label={t("theme.label")}>
             {THEMES.map((th) => (
               <button
