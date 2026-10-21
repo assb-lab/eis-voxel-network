@@ -800,3 +800,62 @@ input.invalid {
 .banner span {
   flex: 1;
 }
+
+/* ---------- Image adjustment panel ---------- */
+
+.adjust-panel {
+  position: fixed;
+  right: 16px;
+  top: 110px;
+  z-index: 50;
+  width: 380px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 130px);
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.adjust-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.adjust-head .spacer {
+  flex: 1;
+}
+
+.adjust-preview {
+  align-self: center;
+  background: repeating-conic-gradient(var(--surface-2) 0% 25%, var(--surface) 0% 50%) 50% / 16px
+    16px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.adjust-crop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  align-items: center;
+}
+
+.adjust-row {
+  width: 100%;
+}
+
+.adjust-label {
+  min-width: 78px;
+}
+
+.num-input {
+  width: 64px;
+}

@@ -1,5 +1,6 @@
 import { BULK, GB, VOID, type Structure } from "@eis/core";
 import UTIF from "utif";
+import { drawTransformed, type ImageTransform } from "./transform.ts";
 
 /** Largest edge kept for underlay images (keeps projects small enough to save). */
 const MAX_EDGE = 1600;
@@ -75,7 +76,12 @@ export async function loadImageFile(file: File): Promise<string> {
 }
 
 /** Mean luminance (0–1) of the image over each grid cell. */
-export async function cellLuminance(src: string, nx: number, ny: number): Promise<Float32Array> {
+export async function cellLuminance(
+  src: string,
+  nx: number,
+  ny: number,
+  transform?: ImageTransform,
+): Promise<Float32Array> {
   const img = await loadImage(src);
   // Draw at 4× and average to approximate an area average.
   const sub = 4;
@@ -85,7 +91,7 @@ export async function cellLuminance(src: string, nx: number, ny: number): Promis
   const ctx = c.getContext("2d", { willReadFrequently: true })!;
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, c.width, c.height);
-  ctx.drawImage(img, 0, 0, c.width, c.height);
+  drawTransformed(ctx, img, { x: 0, y: 0, w: c.width, h: c.height }, transform);
   const px = ctx.getImageData(0, 0, c.width, c.height).data;
   const out = new Float32Array(nx * ny);
   for (let y = 0; y < ny * sub; y++)
