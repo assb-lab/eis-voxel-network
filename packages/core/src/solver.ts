@@ -166,8 +166,12 @@ export function buildNetwork(
   };
 }
 
-/** Per-kind element values for given parameters. */
-function elementValues(p: ModelParams): { r: Float64Array; c: Float64Array } {
+/**
+ * Per-kind element values for given parameters. With `idealGb` the grain
+ * boundaries are removed from the transport problem: crossing a boundary costs
+ * nothing and no current flows along it (used for the apparent bulk resistance).
+ */
+function elementValues(p: ModelParams, idealGb = false): { r: Float64Array; c: Float64Array } {
   const d = voxelSize(p);
   const a = d * d;
   const r = new Float64Array(N_KINDS);
@@ -181,6 +185,13 @@ function elementValues(p: ModelParams): { r: Float64Array; c: Float64Array } {
   set(K_GB_ALONG, d / 2, p.delta * d, p.sigmaGb, p.epsGb);
   set(K_VOID, d / 2, a, 0, p.epsVoid);
   set(K_GB_IFACE, p.delta, a, p.sigmaGb, p.epsGb);
+  if (idealGb) {
+    const tiny = 1e-12 * r[K_BULK];
+    r[K_GB_CROSS] = r[K_GB_IFACE] = tiny;
+    // Effectively insulating, but finite so GB junction nodes stay connected.
+    r[K_GB_ALONG] = 1e12 * r[K_BULK];
+    c[K_GB_ALONG] = 0;
+  }
   return { r, c };
 }
 
@@ -224,8 +235,9 @@ function classAdmittances(
     const R = ev.r[kd];
     const C = ev.c[kd];
     if (!Number.isFinite(R)) {
-      zRe[kd] = 0;
-      zIm[kd] = -1 / (w * C);
+      // Pure capacitor (or an open circuit when C = 0).
+      zRe[kd] = C > 0 ? 0 : Infinity;
+      zIm[kd] = C > 0 ? -1 / (w * C) : 0;
     } else {
       // R / (1 + jωRC)
       const x = w * R * C;
@@ -243,6 +255,10 @@ function classAdmittances(
         re += counts[kd] * zRe[kd];
         im += counts[kd] * zIm[kd];
       }
+    }
+    if (!Number.isFinite(re) || !Number.isFinite(im)) {
+      outRe[ci] = outIm[ci] = 0; // open circuit
+      continue;
     }
     const den = re * re + im * im;
     outRe[ci] = re / den;
@@ -309,8 +325,13 @@ export interface Spectrum {
  * Impedance of the sample alone (no series resistance or electrode element),
  * scaled to area A and thickness L.
  */
-export function sampleImpedance(net: Network, p: ModelParams, freq: ArrayLike<number>): Spectrum {
-  const ev = elementValues(p);
+export function sampleImpedance(
+  net: Network,
+  p: ModelParams,
+  freq: ArrayLike<number>,
+  opts: { idealGb?: boolean } = {},
+): Spectrum {
+  const ev = elementValues(p, opts.idealGb);
   const ws = new Workspace(net);
   const scale = scaleFactor(net, p);
   const out: Spectrum = {

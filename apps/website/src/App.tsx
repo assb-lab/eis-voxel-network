@@ -1,68 +1,11 @@
-import {
-  computeDrt,
-  gaussian,
-  generateGrains,
-  logFrequencies,
-  rng,
-  simulate,
-  type ModelParams,
-  type Structure,
-} from "@eis/core";
-import { useMemo, useState } from "react";
+import { useRef } from "react";
 import logoUrl from "./assets/logo.svg";
 import { setLang, useLang, useT, type Lang } from "./i18n/index.ts";
 import { setThemePref, useThemePref, type ThemePref } from "./lib/theme.ts";
-import { ModelEditor, type Underlay } from "./editor/ModelEditor.tsx";
-import { EisFigures, type EisFigureData } from "./plot/EisFigures.tsx";
-
-// Temporary preview until the pressure tabs land (#7).
-const PREVIEW_PARAMS: ModelParams = {
-  sigmaBulk: 0.046,
-  epsBulk: 150,
-  sigmaGb: 4.6e-5,
-  epsGb: 150,
-  delta: 10e-9,
-  epsVoid: 1,
-  area: 0.785e-4,
-  thickness: 800e-6,
-  particleSize: 4e-6,
-  cellsPerParticle: 3,
-  autoGb: false,
-  rs: 2,
-  cpeQ: 2e-6,
-  cpeN: 0.85,
-};
-const PREVIEW_FREQ = logFrequencies(7e6, 0.1, 8);
-const PREVIEW_STRUCTURE = generateGrains({
-  nx: 24,
-  ny: 24,
-  grain: 3,
-  gbLines: true,
-  voidFraction: 0.08,
-  voidCluster: 3,
-  seed: 1,
-});
-const PREVIEW_MEASURED = (() => {
-  const z = simulate(PREVIEW_STRUCTURE, PREVIEW_PARAMS, PREVIEW_FREQ);
-  const rand = rng(5);
-  return {
-    freq: PREVIEW_FREQ,
-    re: Array.from(z.re, (v) => v * (1 + 0.01 * gaussian(rand))),
-    im: Array.from(z.im, (v) => v * (1 + 0.01 * gaussian(rand))),
-  };
-})();
-
-function previewData(structure: Structure): EisFigureData {
-  const model = simulate(structure, PREVIEW_PARAMS, PREVIEW_FREQ);
-  return {
-    measured: PREVIEW_MEASURED,
-    model,
-    drtMeasured: computeDrt(PREVIEW_FREQ, PREVIEW_MEASURED.re, PREVIEW_MEASURED.im),
-    drtModel: computeDrt(PREVIEW_FREQ, model.re, model.im),
-    area: PREVIEW_PARAMS.area,
-    thickness: PREVIEW_PARAMS.thickness,
-  };
-}
+import { downloadText } from "./plot/export.ts";
+import { deserialize, newProject, serialize, setProject, useProject } from "./state/project.ts";
+import { PressureTabView } from "./tabs/PressureTabView.tsx";
+import { TabBar } from "./tabs/TabBar.tsx";
 
 const THEMES: ThemePref[] = ["auto", "light", "dark"];
 const LANGS: { id: Lang; label: string }[] = [
@@ -70,13 +13,61 @@ const LANGS: { id: Lang; label: string }[] = [
   { id: "ja", label: "日本語" },
 ];
 
+function ProjectMenu() {
+  const t = useT();
+  const project = useProject();
+  const fileRef = useRef<HTMLInputElement>(null);
+  return (
+    <div className="toolbar" data-tour="project">
+      <button
+        type="button"
+        className="btn small"
+        onClick={() => confirm(t("project.confirmNew")) && setProject(newProject())}
+      >
+        {t("project.new")}
+      </button>
+      <button type="button" className="btn small" onClick={() => fileRef.current?.click()}>
+        {t("project.open")}
+      </button>
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (!f) return;
+          try {
+            setProject(deserialize(await f.text()));
+          } catch (err) {
+            alert(`${t("project.openError")}: ${(err as Error).message}`);
+          }
+        }}
+      />
+      <button
+        type="button"
+        className="btn small"
+        onClick={() =>
+          downloadText(
+            `${project.name.replace(/[^\w.-]+/g, "_") || "project"}.eisvoxel.json`,
+            serialize(project),
+            "application/json",
+          )
+        }
+      >
+        {t("project.save")}
+      </button>
+    </div>
+  );
+}
+
 export function App() {
   const t = useT();
   const theme = useThemePref();
   const lang = useLang();
-  const [structure, setStructure] = useState(PREVIEW_STRUCTURE);
-  const [underlay, setUnderlay] = useState<Underlay | null>(null);
-  const preview = useMemo(() => previewData(structure), [structure]);
+  const project = useProject();
+  const tab = project.tabs.find((x) => x.id === project.active) ?? project.tabs[0];
 
   return (
     <div className="app">
@@ -89,6 +80,7 @@ export function App() {
           </div>
         </div>
         <div className="spacer" />
+        <ProjectMenu />
         <div className="toolbar">
           <div className="segmented" role="group" aria-label={t("theme.label")}>
             {THEMES.map((th) => (
@@ -116,23 +108,9 @@ export function App() {
           </div>
         </div>
       </header>
+      <TabBar project={project} showSummary={false} />
       <main>
-        <div className="workspace">
-          <div className="workspace-left">
-            <ModelEditor
-              structure={structure}
-              onChange={setStructure}
-              cellsPerParticle={PREVIEW_PARAMS.cellsPerParticle}
-              autoGb={PREVIEW_PARAMS.autoGb}
-              underlay={underlay}
-              onUnderlayChange={setUnderlay}
-              name="preview"
-            />
-          </div>
-          <div className="workspace-right">
-            <EisFigures data={preview} name="preview" />
-          </div>
-        </div>
+        <PressureTabView key={tab.id} tab={tab} />
       </main>
     </div>
   );
