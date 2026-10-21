@@ -9,6 +9,9 @@ export default defineConfig({
     outDir: "dist",
     noExternal: [/^@eis\//],
     clean: true,
+    // An executable, not a library: no declarations (they would also be emitted
+    // next to the web app sources the tests import).
+    dts: false,
   },
   test: {
     include: ["tests/**/*.test.ts"],
