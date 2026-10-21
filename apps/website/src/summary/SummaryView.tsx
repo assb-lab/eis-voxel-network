@@ -276,7 +276,10 @@ export function SummaryView({ project }: { project: Project }) {
         label: r.tab.data ? undefined : name,
       });
       const d = r.sim.drtMeasured ?? r.sim.drtModel;
-      drt.push({ x: d.tau, y: d.gamma, kind: "line", color, label: name });
+      const source = r.tab.data
+        ? t(drtMode === "sample" ? "drt.measuredCorrected" : "plot.measured")
+        : t(drtMode === "sample" ? "drt.modelSample" : "plot.model");
+      drt.push({ x: d.tau, y: d.gamma, kind: "line", color, label: `${name} · ${source}` });
     }
   });
 
