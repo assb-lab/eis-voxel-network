@@ -44,6 +44,8 @@ None of these deletes anything, and each goes through the same path as the user 
 | `update_voxels`              | `tab`, `rect: { x0, y0, x1, y1, type }`, `cells: [{ x, y, type }]` (≤ nx·ny), `gb_faces: [{ x, y, side: "right" \| "down", boundary }]` | Opens the tab and applies the edit as one step of its model editor: Undo reverts it, "GB around voids" applies when on, the stored fit is cleared. `type` is `bulk` or `void`; x from the left, y from the top (WE), from 0. Everything is validated before the editor is touched |
 | `undo_voxels`, `redo_voxels` | `tab`                                                                                                                                   | The editor's Undo / Redo (history kept while the tab stays open)                                                                                                                                                                                                                  |
 
+Editor mutations cancelled while waiting for the editor do not commit. If the grid changes during that wait, the call returns an error and must be retried against the new model. Fit results are applied only while the original inputs still match; `applied` reports whether this call actually stored its result.
+
 ## Implementation
 
 - `apps/website/src/webmcp/tools.ts` defines the tools with their dependencies injected (store, compute, editor), so the tests run them against fakes.

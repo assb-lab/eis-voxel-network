@@ -164,13 +164,15 @@ describe("registration", () => {
     expect(registered.every((r) => r.signal?.aborted)).toBe(true);
   });
 
-  test("does nothing without WebMCP, and survives a rejected registration", () => {
+  test("does nothing without WebMCP, and survives a rejected registration", async () => {
     expect(() => registerWebMcp(deps, null)()).not.toThrow();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mc = {
       registerTool: vi.fn(() => Promise.reject(new DOMException("no", "NotAllowedError"))),
     };
     expect(() => registerWebMcp(deps, mc)).not.toThrow();
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledTimes(10);
     warn.mockRestore();
   });
 });
@@ -295,5 +297,141 @@ describe("changing", () => {
       ok: false,
       error: "cancelled",
     });
+  });
+});
+
+describe("async mutation guards", () => {
+  for (const name of ["update_voxels", "undo_voxels", "redo_voxels"]) {
+    test(`${name} does not mutate after cancellation while opening the editor`, async () => {
+      let release!: (h: EditorHandle) => void;
+      const editor = editorStub();
+      const tool = createTools({
+        ...deps,
+        editor: (id, ready) =>
+          ready
+            ? editor(id, ready)
+            : new Promise((r) => {
+                release = r;
+              }),
+      }).find((t) => t.name === name)!;
+      const controller = new AbortController();
+      const before = getProject();
+      const pending = tool.execute(
+        { cells: [{ x: 0, y: 0, type: "void" }] },
+        { signal: controller.signal },
+      );
+      controller.abort();
+      const handle = await editor(before.active);
+      const commit = vi.spyOn(handle, "commit");
+      const undo = vi.spyOn(handle, "undo");
+      const redo = vi.spyOn(handle, "redo");
+      release(handle);
+      expect(await pending).toMatchObject({ ok: false, error: "cancelled" });
+      expect(commit).not.toHaveBeenCalled();
+      expect(undo).not.toHaveBeenCalled();
+      expect(redo).not.toHaveBeenCalled();
+      expect(getProject()).toBe(before);
+    });
+  }
+
+  test("a grid replaced while opening the editor is not overwritten", async () => {
+    let release!: (h: EditorHandle) => void;
+    const tool = createTools({
+      ...deps,
+      editor: () =>
+        new Promise((r) => {
+          release = r;
+        }),
+    }).find((t) => t.name === "update_voxels")!;
+    const tab = getProject().tabs[0];
+    const pending = tool.execute({ cells: [{ x: 8, y: 8, type: "void" }] });
+    const replacement = generateGrains({
+      nx: 3,
+      ny: 3,
+      grain: 3,
+      seed: 10,
+      gbLines: true,
+      voidFraction: 0,
+      voidCluster: 2,
+    });
+    updateTab(tab.id, { structure: replacement });
+    const handle = await editorStub()(tab.id);
+    const commit = vi.spyOn(handle, "commit");
+    release(handle);
+    expect(await pending).toMatchObject({ ok: false });
+    expect(commit).not.toHaveBeenCalled();
+    expect(findTab(getProject(), tab.id).structure).toBe(replacement);
+  });
+
+  test("a cancelled completed fit cannot update the store", async () => {
+    const tab = getProject().tabs[0];
+    const done = runFit(
+      {
+        type: "fit",
+        structure: tab.structure,
+        specs: tab.specs,
+        opts: tabModelOptions(tab),
+        data: tab.data!,
+        settings: { ...tab.fit },
+      },
+      () => {},
+    );
+    let release!: (value: typeof done) => void;
+    const cancel = vi.fn();
+    const tool = createTools({
+      ...deps,
+      fit: () => ({
+        promise: new Promise((r) => {
+          release = r;
+        }),
+        cancel,
+      }),
+    }).find((t) => t.name === "run_fit")!;
+    const controller = new AbortController();
+    const before = getProject();
+    const pending = tool.execute({}, { signal: controller.signal });
+    release(done);
+    controller.abort();
+    expect(await pending).toMatchObject({ ok: false, error: "cancelled" });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(getProject()).toBe(before);
+  });
+
+  test("a stale fit with the same chi2 as an existing result reports applied false", async () => {
+    const tab = getProject().tabs[0];
+    const done = runFit(
+      {
+        type: "fit",
+        structure: tab.structure,
+        specs: tab.specs,
+        opts: tabModelOptions(tab),
+        data: tab.data!,
+        settings: { ...tab.fit },
+      },
+      () => {},
+    );
+    let release!: (value: typeof done) => void;
+    const tool = createTools({
+      ...deps,
+      fit: () => ({
+        promise: new Promise((r) => {
+          release = r;
+        }),
+        cancel: () => {},
+      }),
+    }).find((t) => t.name === "run_fit")!;
+    const pending = tool.execute({});
+    updateTab(tab.id, { specs: { ...tab.specs } });
+    updateTab(tab.id, {
+      result: {
+        ...done.result,
+        start: specValues(tab.specs),
+        metrics: done.metrics,
+        at: "existing",
+      },
+    });
+    release(done);
+    expect(await pending).toMatchObject({ ok: true, applied: false });
+    expect(findTab(getProject(), tab.id).result?.at).toBe("existing");
   });
 });

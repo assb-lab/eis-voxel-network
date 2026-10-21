@@ -155,10 +155,25 @@ function frequencies(tab: PressureTab, input: Record<string, unknown>): number[]
   return Array.from(logFrequencies(fmax, fmin, per));
 }
 
+function checkCancelled(signal?: AbortSignal) {
+  if (signal?.aborted) throw new Error("cancelled");
+}
+
 /** Open a tab (if needed) and wait for its model editor. */
 async function openEditor(d: Deps, tab: PressureTab): Promise<EditorHandle> {
   if (d.getProject().active !== tab.id) d.setActive(tab.id);
   return d.editor(tab.id);
+}
+
+function checkEditor(d: Deps, tab: PressureTab, handle: EditorHandle, signal?: AbortSignal) {
+  checkCancelled(signal);
+  // Opening the editor yields to React: do not apply coordinates or history to
+  // a model the user has replaced while this call was waiting.
+  if (
+    handle.structure !== tab.structure ||
+    findTab(d.getProject(), tab.id).structure !== tab.structure
+  )
+    throw new Error("The model changed while opening the editor; retry the call");
 }
 
 function tabRef(d: Deps, tab: PressureTab) {
@@ -413,14 +428,17 @@ export function createTools(d: Deps): ToolDef[] {
       options?.signal?.addEventListener("abort", abort, { once: true });
       try {
         const { result, metrics } = await job.promise;
-        d.updateTab(tab.id, (cur) =>
-          fittedTabPatch(cur, tab, result, metrics, start, d.now().toISOString()),
-        );
-        const stored = findTab(d.getProject(), tab.id).result;
+        checkCancelled(options?.signal);
+        let applied = false;
+        d.updateTab(tab.id, (cur) => {
+          const patch = fittedTabPatch(cur, tab, result, metrics, start, d.now().toISOString());
+          applied = !!patch.result;
+          return patch;
+        });
         return {
           tab: tabRef(d, tab),
           // The model was edited while fitting: the result belongs to the old inputs.
-          applied: !!stored && stored.chi2 === result.chi2,
+          applied,
           result,
           metrics,
         };
@@ -487,7 +505,7 @@ export function createTools(d: Deps): ToolDef[] {
       },
       annotations: { readOnlyHint: false },
     },
-    async (input) => {
+    async (input, options) => {
       const tab = tabOf(d, input);
       const { nx, ny } = tab.structure;
       const kind = (v: unknown) => {
@@ -524,6 +542,7 @@ export function createTools(d: Deps): ToolDef[] {
       if (!r && !cells.length && !faces.length) throw new InputError("Nothing to edit");
 
       const h = await openEditor(d, tab);
+      checkEditor(d, tab, h, options?.signal);
       const s = h.structure;
       if (s.cells.includes(GB) && faces.length)
         throw new InputError(
@@ -580,9 +599,10 @@ export function createTools(d: Deps): ToolDef[] {
         },
         annotations: { readOnlyHint: false },
       },
-      async (input) => {
+      async (input, options) => {
         const tab = tabOf(d, input);
         const h = await openEditor(d, tab);
+        checkEditor(d, tab, h, options?.signal);
         const s = h.structure;
         const done = verb === "undo" ? h.undo() : h.redo();
         if (done) await d.editor(tab.id, (e) => e.structure !== s);
