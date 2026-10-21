@@ -1,9 +1,16 @@
-import { parseImpedance, type FitProgress, type Macroscopic, type Weighting } from "@eis/core";
+import {
+  freeParams,
+  parseImpedance,
+  structuralDegeneracies,
+  type FitProgress,
+  type Macroscopic,
+  type Weighting,
+} from "@eis/core";
 import { useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { formatSi } from "../plot/ticks.ts";
-import { PARAM_META, fmtNum } from "../state/params.ts";
+import { GB_AREAL, PARAM_META, fmtNum, symbolList } from "../state/params.ts";
 import { getProject, updateTab, type PressureTab } from "../state/project.ts";
 import { NumInput } from "./ParamForm.tsx";
 
@@ -11,6 +18,10 @@ export async function readSpectrumFile(file: File) {
   const text = await file.text();
   const p = parseImpedance(text);
   return { data: { freq: p.freq, re: p.re, im: p.im, fileName: file.name }, warnings: p.warnings };
+}
+
+function fmtCondition(k: number): string {
+  return Number.isFinite(k) ? k.toPrecision(2) : "∞";
 }
 
 export function MetricsTable({ m, t }: { m: Macroscopic; t: ReturnType<typeof useT> }) {
@@ -86,6 +97,8 @@ export function DataFitPanel({
     return i > 0 ? p.tabs[i - 1] : null;
   })();
   const r = tab.result;
+  const degenerate = structuralDegeneracies(freeParams(tab.specs, tab.useCpe), tab.structure);
+  const undetermined = new Set(r?.identifiability?.degenerate.flat() ?? []);
 
   return (
     <section
@@ -229,6 +242,11 @@ export function DataFitPanel({
           />
         </label>
       </div>
+      {degenerate.map((g) => (
+        <p key={g.id} className="small warn">
+          ⚠ <Rich text={t(`fit.degenerate.${g.id}`)} />
+        </p>
+      ))}
       <div className="form-row">
         {busy ? (
           <button type="button" className="btn" onClick={onCancel}>
@@ -283,7 +301,15 @@ export function DataFitPanel({
             <p className="small muted">
               χ² = {r.chi2.toExponential(3)} · {t("fit.iterations", { n: r.iterations })} ·{" "}
               {t("data.points", { n: r.points })}
+              {r.identifiability && (
+                <> · {t("fit.condition", { k: fmtCondition(r.identifiability.condition) })}</>
+              )}
             </p>
+            {r.identifiability?.degenerate.map((keys) => (
+              <p key={keys.join()} className="small warn">
+                ⚠ <Rich text={t("fit.degenerateResult", { keys: symbolList(keys) })} />
+              </p>
+            ))}
             <table className="kv-table">
               <tbody>
                 {PARAM_META.filter((m) => r.stdErr[m.key] !== undefined).map((m) => (
@@ -295,11 +321,42 @@ export function DataFitPanel({
                       {fmtNum(r.values[m.key] / m.factor, 4)}
                       {Number.isFinite(r.stdErr[m.key]) && (
                         <span className="muted"> ± {fmtNum(r.stdErr[m.key]! / m.factor, 2)}</span>
+                      )}
+                      {undetermined.has(m.key) && (
+                        <span className="warn" title={t("fit.undeterminedHint")}>
+                          {" "}
+                          ({t("fit.undetermined")})
+                        </span>
                       )}{" "}
                       <span className="muted">{m.unit}</span>
                     </td>
                   </tr>
                 ))}
+                {r.gbAreal &&
+                  (["rGbA", "cGbA"] as const).map((k) => {
+                    const meta = GB_AREAL[k];
+                    const e = r.gbAreal![k];
+                    return (
+                      <tr key={k} title={t("param.arealHint")}>
+                        <th scope="row">
+                          <Rich text={meta.symbol} />
+                        </th>
+                        <td>
+                          {fmtNum(e.value / meta.factor, 4)}
+                          {Number.isFinite(e.err) && e.err > 0 && (
+                            <span className="muted"> ± {fmtNum(e.err / meta.factor, 2)}</span>
+                          )}
+                          {Number.isNaN(e.err) && (
+                            <span className="warn" title={t("fit.undeterminedHint")}>
+                              {" "}
+                              ({t("fit.undetermined")})
+                            </span>
+                          )}{" "}
+                          <span className="muted">{meta.unit}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
               </tbody>
             </table>
             <button

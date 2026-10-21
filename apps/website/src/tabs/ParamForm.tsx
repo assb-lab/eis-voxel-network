@@ -1,8 +1,15 @@
-import { PRESETS, type ParamKey, type ParamSpec, type ParamSpecs } from "@eis/core";
+import { PRESETS, areaSpecificGb, type ParamKey, type ParamSpec, type ParamSpecs } from "@eis/core";
 import { useEffect, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
-import { PARAM_META, applyPreset, fmtNum, parseNum, type ParamMeta } from "../state/params.ts";
+import {
+  GB_AREAL,
+  PARAM_META,
+  applyPreset,
+  fmtNum,
+  parseNum,
+  type ParamMeta,
+} from "../state/params.ts";
 import { updateTab, validSpec, type PressureTab } from "../state/project.ts";
 
 /** Text input that accepts scientific notation and commits on blur / Enter. */
@@ -67,12 +74,15 @@ function ParamRow({
   onChange,
   disabled,
   error,
+  undetermined,
 }: {
   meta: ParamMeta;
   spec: ParamSpec;
   onChange: (s: ParamSpec) => void;
   disabled?: boolean;
   error?: number;
+  /** The last fit could not determine this parameter. */
+  undetermined?: boolean;
 }) {
   const t = useT();
   const f = meta.factor;
@@ -93,6 +103,11 @@ function ParamRow({
         {error !== undefined && Number.isFinite(error) && (
           <span className="stderr" title={t("fit.stdErr")}>
             ±{fmtNum(error / f, 2)}
+          </span>
+        )}
+        {undetermined && (
+          <span className="stderr warn" title={t("fit.undeterminedHint")}>
+            {t("fit.undetermined")}
           </span>
         )}
       </td>
@@ -141,6 +156,12 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
     { id: "electrode", title: t("param.group.electrode") },
   ];
   const errors = tab.result?.stdErr ?? {};
+  const undetermined = new Set(tab.result?.identifiability?.degenerate.flat() ?? []);
+  const areal = areaSpecificGb({
+    delta: tab.specs.delta.value,
+    sigmaGb: tab.specs.sigmaGb.value,
+    epsGb: tab.specs.epsGb.value,
+  });
   const d = tab.specs.particleSize.value / Math.max(1, tab.cellsPerParticle);
 
   return (
@@ -197,6 +218,7 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
                   meta={m}
                   spec={tab.specs[m.key]}
                   error={errors[m.key]}
+                  undetermined={undetermined.has(m.key)}
                   disabled={busy || (!tab.useCpe && (m.key === "cpeQ" || m.key === "cpeN"))}
                   onChange={(s) => {
                     setSpec(m.key, s);
@@ -205,6 +227,34 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
                   }}
                 />
               ))}
+              {g.id === "material" &&
+                (["rGbA", "cGbA"] as const).map((k) => {
+                  const meta = GB_AREAL[k];
+                  const err = tab.result?.gbAreal?.[k].err;
+                  return (
+                    <tr key={k} className="derived-row" title={t("param.arealHint")}>
+                      <th scope="row">
+                        <Rich text={meta.symbol} />
+                        <span className="param-name">{t(meta.label)}</span>
+                      </th>
+                      <td>
+                        <span className="derived-value">{fmtNum(areal[k] / meta.factor, 4)}</span>
+                        {err !== undefined && Number.isFinite(err) && err > 0 && (
+                          <span className="stderr" title={t("fit.stdErr")}>
+                            ±{fmtNum(err / meta.factor, 2)}
+                          </span>
+                        )}
+                        {err !== undefined && Number.isNaN(err) && (
+                          <span className="stderr warn" title={t("fit.undeterminedHint")}>
+                            {t("fit.undetermined")}
+                          </span>
+                        )}
+                      </td>
+                      <td className="unit">{meta.unit}</td>
+                      <td colSpan={3} />
+                    </tr>
+                  );
+                })}
             </tbody>
           ))}
         </table>

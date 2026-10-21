@@ -61,6 +61,22 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 電極間に抵抗経路がない構造（全 Void や試料を横断する Void 層など）では、`R_total = ∞`、`σ_total = 0` です。抵抗差から粒界成分を定義できない場合は欠測表示にします。接続している構造の DC 抵抗は低周波（10⁻⁷ Hz）で近似します。
 
+### フィットで決まるもの・決まらないもの
+
+次の組はスペクトルが厳密に変わらないため、全員を同時にフィットしても一意に決まりません（面の粒界のとき）。
+
+| 同時に自由にした組 | 変換                 | 対処             |
+| ------------------ | -------------------- | ---------------- |
+| δ, σ_GB, ε_GB      | 3 つを同じ倍率       | δ を固定         |
+| D_p, σ_GB, ε_GB    | 粒径と粒界物性の交換 | D_p を固定       |
+| D_p, δ             | 2 つを同じ倍率       | 顕微鏡観察で固定 |
+| A, L               | L/A だけが効く       | 試料寸法で固定   |
+
+- フィット前に、該当する組を警告します
+- フィット後は、ヤコビアンの特異値から条件数と決まらない組を表示し、その組のパラメータの誤差は「未決定」とします。誤差は擬似逆行列による共分散から求めます
+- 粒界は、仮定した δ に依存しない**面積比抵抗** r_GB^A = δ/σ_GB [Ω cm²] と**面積比容量** c_GB^A = ε₀ε_GB/δ [µF cm⁻²] を、誤差とともに表示します。σ_GB と ε_GB は、δ を外部情報で決めたときの換算値です。δ を固定すると、σ_GB、ε_GB のフィット（対数スケール）は r_GB^A、c_GB^A のフィットと同じになります
+- δ、D_p、A、L は既定で固定です。外部測定の値を入れてください
+
 ### DRT
 
 区分定数 γ(ln τ) + 2 階微分 Tikhonov 正則化 + 非負制約（fast NNLS）。ブロッキング電極の直列容量を同時に推定します。λ は各タブで変更できます。
@@ -179,6 +195,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 - `σ_bulk = L/(R_bulk A)`, where `R_bulk` is the DC resistance with grain boundaries removed (voids still force detours).
 - `σ_GB = L/(R_GB A)` with `R_GB = R_total − R_bulk`.
 - These are macroscopic values. The fitted voxel σ_bulk and σ_GB are microscopic material constants.
+
+**What a fit can determine.** With face boundaries the spectrum is exactly unchanged when (δ, σ_GB, ε_GB) or (D_p, δ) are scaled together, when grain size is traded for boundary properties via (D_p, σ_GB, ε_GB), and when only L/A is kept. Freeing a whole group is flagged before the fit. After the fit, the singular values of the Jacobian give a condition number and the parameter sets the data cannot resolve. Their errors read "not determined"; the others come from a pseudo-inverse covariance. The δ-independent **area-specific** boundary resistance r_GB^A = δ/σ_GB and capacitance c_GB^A = ε₀ε_GB/δ are reported with errors; σ_GB and ε_GB follow from them once δ is fixed from independent information. δ, D_p, A and L are fixed by default.
 
 **Projects** are autosaved in the browser and can be saved and opened as JSON (format v2 above; v1 files migrate automatically).
 

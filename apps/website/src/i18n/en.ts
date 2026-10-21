@@ -158,6 +158,24 @@ export const en = {
   "fit.iterations": "{n} iterations",
   "fit.revert": "Revert to start values",
   "fit.stdErr": "Standard error (1σ)",
+  "fit.undetermined": "not determined",
+  "fit.undeterminedHint":
+    "The spectrum cannot determine this parameter while the others in its set are free.",
+  "fit.condition": "condition number {k}",
+  "fit.degenerateResult":
+    "Not determined together: {keys}. Moving them along one direction leaves the spectrum unchanged. Fix one of them from an independent measurement.",
+  "fit.degenerate.gbScale":
+    "$δ$, $σ$_{GB} and $ε$_{r,GB} are all free: scaling them by the same factor gives the same spectrum. Fix $δ$; $r$_{GB}^{A} and $c$_{GB}^{A} are still determined.",
+  "fit.degenerate.gbGeometry":
+    "$D$_{p}, $σ$_{GB} and $ε$_{r,GB} are all free: the spectrum cannot separate the grain size from the boundary properties. Fix $D$_{p}.",
+  "fit.degenerate.voxelScale":
+    "$D$_{p} and $δ$ are both free: scaling them together gives the same spectrum. Fix them from microscopy.",
+  "fit.degenerate.sampleScale":
+    "$A$ and $L$ are both free: the impedance depends on $L$/$A$ only. Fix both from the sample geometry.",
+  "param.rGbA": "Area-specific GB resistance δ/σ_GB",
+  "param.cGbA": "Area-specific GB capacitance ε₀ε_GB/δ",
+  "param.arealHint":
+    "Independent of the assumed δ: these are what the spectrum determines. σ_GB and ε_GB follow from them only once δ is known.",
   "drt.lambdaHint": "Tikhonov regularisation parameter of the DRT",
   "metric.title": "Macroscopic quantities (current parameters)",
   "metric.rTotal": "R_total (DC)",

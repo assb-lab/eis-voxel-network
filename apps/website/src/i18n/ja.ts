@@ -160,6 +160,23 @@ export const ja: Record<MessageKey, string> = {
   "fit.iterations": "反復 {n} 回",
   "fit.revert": "初期値に戻す",
   "fit.stdErr": "標準誤差 (1σ)",
+  "fit.undetermined": "未決定",
+  "fit.undeterminedHint": "同じ組の他のパラメータも自由なため、スペクトルからは決まりません。",
+  "fit.condition": "条件数 {k}",
+  "fit.degenerateResult":
+    "同時には決まらない組: {keys}。ある方向にまとめて動かしてもスペクトルが変わりません。どれかを独立した測定で固定してください。",
+  "fit.degenerate.gbScale":
+    "$δ$、$σ$_{GB}、$ε$_{r,GB} がすべて自由です。3 つを同じ倍率で変えてもスペクトルは同じです。$δ$ を固定してください（$r$_{GB}^{A} と $c$_{GB}^{A} は決まります）。",
+  "fit.degenerate.gbGeometry":
+    "$D$_{p}、$σ$_{GB}、$ε$_{r,GB} がすべて自由です。粒径と粒界物性をスペクトルから分けられません。$D$_{p} を固定してください。",
+  "fit.degenerate.voxelScale":
+    "$D$_{p} と $δ$ が両方自由です。2 つを同じ倍率で変えてもスペクトルは同じです。顕微鏡観察などで固定してください。",
+  "fit.degenerate.sampleScale":
+    "$A$ と $L$ が両方自由です。インピーダンスは $L$/$A$ にしか依存しません。試料寸法で固定してください。",
+  "param.rGbA": "粒界の面積比抵抗 δ/σ_GB",
+  "param.cGbA": "粒界の面積比容量 ε₀ε_GB/δ",
+  "param.arealHint":
+    "仮定した δ に依存しない量で、スペクトルから決まるのはこちらです。σ_GB と ε_GB は δ が分かって初めて決まります。",
   "drt.lambdaHint": "DRT の Tikhonov 正則化パラメータ",
   "metric.title": "巨視的な量（現在のパラメータ）",
   "metric.rTotal": "R_total (DC)",
