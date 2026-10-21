@@ -1,0 +1,2 @@
+# Full check before pushing (replaces CI): format/lint/types, all tests, single-file build.
+vp run ready
