@@ -101,15 +101,19 @@ export function convertGbCells(s: Structure): Structure {
       const down = y < ny - 1 && !isGb(x, y + 1);
       const left = x > 0 && !isGb(x - 1, y);
       const right = x < nx - 1 && !isGb(x + 1, y);
+      // At a crossing all four neighbours are GB. Continue both lines there
+      // rather than opening a bulk-only shortcut through the converted junction.
+      const horizontal = isGb(x - 1, y) && isGb(x + 1, y);
+      const vertical = isGb(x, y - 1) && isGb(x, y + 1);
       // Part of a horizontal line (bulk above or below): boundary on the upper face.
-      if (up || (down && y === 0)) {
-        if (up) e.v[vIndex(nx, x, y - 1)] = 1;
-        else e.v[vIndex(nx, x, y)] = 1;
+      if (up || (down && y === 0) || horizontal) {
+        if (y > 0) e.v[vIndex(nx, x, y - 1)] = 1;
+        else if (ny > 1) e.v[vIndex(nx, x, y)] = 1;
       }
       // Part of a vertical line (bulk left or right): boundary on the left face.
-      if (left || (right && x === 0)) {
-        if (left) e.h[hIndex(nx, x - 1, y)] = 1;
-        else e.h[hIndex(nx, x, y)] = 1;
+      if (left || (right && x === 0) || vertical) {
+        if (x > 0) e.h[hIndex(nx, x - 1, y)] = 1;
+        else if (nx > 1) e.h[hIndex(nx, x, y)] = 1;
       }
     }
   return { nx, ny, cells, edges: e };

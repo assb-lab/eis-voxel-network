@@ -240,6 +240,7 @@ export const ja: Record<MessageKey, string> = {
   "process.cycle": "サイクル",
   "process.name": "過程名",
   "process.delete": "過程を削除",
+  "process.duplicate": "過程を複製",
   "process.confirmDelete": "過程「{name}」とその圧力タブ {n} 個を削除しますか？",
   "summary.processes": "過程",
   "summary.process": "過程",

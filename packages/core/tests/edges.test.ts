@@ -117,4 +117,30 @@ describe("grain boundaries on voxel faces", () => {
     });
     expect(decodeEncodedRoundTrip(s)).toBe(encodeEdges(s.edges!));
   });
+
+  test("converting crossed legacy lines preserves a complete boundary in both directions", () => {
+    const s = generateGrains({
+      nx: 7,
+      ny: 7,
+      grain: 3,
+      gbLines: true,
+      gbMode: "cells",
+      voidFraction: 0,
+      voidCluster: 1,
+      seed: 1,
+    });
+    const converted = convertGbCells(s);
+    // A gap at the crossing gives current a bulk-only bypass around the boundary.
+    for (let x = 0; x < 7; x++) expect(converted.edges!.v[vIndex(7, x, 2)]).toBe(1);
+    for (let y = 0; y < 7; y++) expect(converted.edges!.h[hIndex(7, 2, y)]).toBe(1);
+    const expected = filled(7, 7);
+    expected.edges = outlineRect(expected, 0, 0, 2, 6, 1);
+    expected.edges = outlineRect(expected, 0, 0, 6, 2, 1);
+    const actualZ = sampleImpedance(buildNetwork(converted, base), base, f);
+    const expectedZ = sampleImpedance(buildNetwork(expected, base), base, f);
+    for (let i = 0; i < f.length; i++) {
+      expect(actualZ.re[i] / expectedZ.re[i]).toBeCloseTo(1, 10);
+      expect(actualZ.im[i] / expectedZ.im[i]).toBeCloseTo(1, 10);
+    }
+  });
 });

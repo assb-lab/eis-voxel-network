@@ -239,6 +239,7 @@ export const en = {
   "process.cycle": "Cycle",
   "process.name": "Process name",
   "process.delete": "Delete process",
+  "process.duplicate": "Duplicate process",
   "process.confirmDelete": "Delete process “{name}” and its {n} pressure tab(s)?",
   "summary.processes": "Processes",
   "summary.process": "Process",

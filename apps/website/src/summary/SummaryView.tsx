@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { csvCell, downloadText, seriesCsv } from "../plot/export.ts";
-import { arcEndFromData, arcWindow } from "../plot/nyquist.ts";
+import { selectArcEnd, arcWindow } from "../plot/nyquist.ts";
 import { NyquistSwitch, useNyquistView } from "../plot/NyquistSwitch.tsx";
 import { CATEGORICAL, sequential } from "../plot/palette.ts";
 import { Plot, type MarkerShape, type Series } from "../plot/Plot.tsx";
@@ -29,6 +29,17 @@ interface Row {
   tab: PressureTab;
   proc: Process;
   sim: SimulateResult | null;
+}
+
+/** Export real marker data, excluding the empty series used only for legends. */
+function trendCsv(series: Series[], yName: string): string {
+  return seriesCsv(
+    series
+      .filter((s) => s.kind === "marker" && s.x.length > 0)
+      .map((s) => ({ ...s, label: s.exportLabel ?? s.label })),
+    "P/MPa",
+    yName,
+  );
 }
 
 function useSummary(
@@ -108,9 +119,10 @@ export function SummaryView({ project }: { project: Project }) {
     if (!multi) {
       const color = CATEGORICAL[i % CATEGORICAL.length];
       const x = rows.map((r) => r.tab.pressure);
+      const unloading = rows[0]?.proc.kind === "unload";
       return [
-        { x, y, kind: "line", color, dash: "2 1.5" },
-        { x, y, kind: "marker", color, label, marker: shape, filled: true, yErr },
+        { x, y, kind: "line", color, dash: unloading ? "1 1.5" : "3 1.5" },
+        { x, y, kind: "marker", color, label, marker: shape, filled: !unloading, yErr },
       ];
     }
     const out: Series[] = [
@@ -137,6 +149,7 @@ export function SummaryView({ project }: { project: Project }) {
           y: yy,
           kind: "marker",
           color,
+          exportLabel: `${processName(pr, t)} · ${label}`,
           marker: shape,
           filled: pr.kind === "load",
           yErr: yErr && idx.map((k) => yErr[k]),
@@ -224,9 +237,7 @@ export function SummaryView({ project }: { project: Project }) {
   const [nyqView, setNyqView] = useNyquistView();
   // Arc view spans the largest arc among the pressures.
   const arcEnds = rows.map((r) =>
-    r.tab.data
-      ? arcEndFromData(r.tab.data.freq, r.tab.data.re, r.tab.data.im)
-      : r.sim && r.tab.specs.rs.value + r.sim.metrics.rTotal,
+    selectArcEnd(r.sim && r.tab.specs.rs.value + r.sim.metrics.rTotal, r.tab.data),
   );
   const arc = arcWindow(Math.max(0, ...arcEnds.map((e) => (e && Number.isFinite(e) ? e : 0))));
   const nyqWindow = nyqView === "arc" && arc ? arc : null;
@@ -396,13 +407,7 @@ export function SummaryView({ project }: { project: Project }) {
         <PlotCard
           title={t("summary.sigmaApparent")}
           name="summary_conductivity_apparent"
-          csv={() =>
-            seriesCsv(
-              sigmaApp.filter((s) => s.label),
-              "P/MPa",
-              "sigma/mS cm-1",
-            )
-          }
+          csv={() => trendCsv(sigmaApp, "sigma/mS cm-1")}
         >
           {(ref) => (
             <Plot
@@ -418,13 +423,7 @@ export function SummaryView({ project }: { project: Project }) {
         <PlotCard
           title={t("summary.sigma")}
           name="summary_conductivity"
-          csv={() =>
-            seriesCsv(
-              sigma.filter((s) => s.label),
-              "P/MPa",
-              "sigma/mS cm-1",
-            )
-          }
+          csv={() => trendCsv(sigma, "sigma/mS cm-1")}
         >
           {(ref) => (
             <Plot
@@ -440,13 +439,7 @@ export function SummaryView({ project }: { project: Project }) {
         <PlotCard
           title={t("summary.resistance")}
           name="summary_resistance"
-          csv={() =>
-            seriesCsv(
-              res.filter((s) => s.label),
-              "P/MPa",
-              "R/Ohm",
-            )
-          }
+          csv={() => trendCsv(res, "R/Ohm")}
         >
           {(ref) => (
             <Plot
@@ -462,13 +455,7 @@ export function SummaryView({ project }: { project: Project }) {
         <PlotCard
           title={t("summary.permittivity")}
           name="summary_permittivity"
-          csv={() =>
-            seriesCsv(
-              eps.filter((s) => s.label),
-              "P/MPa",
-              "eps_r",
-            )
-          }
+          csv={() => trendCsv(eps, "eps_r")}
         >
           {(ref) => (
             <Plot
@@ -484,13 +471,7 @@ export function SummaryView({ project }: { project: Project }) {
         <PlotCard
           title={t("summary.capacitance")}
           name="summary_capacitance"
-          csv={() =>
-            seriesCsv(
-              cap.filter((s) => s.label),
-              "P/MPa",
-              "C/F",
-            )
-          }
+          csv={() => trendCsv(cap, "C/F")}
         >
           {(ref) => (
             <Plot
@@ -506,13 +487,7 @@ export function SummaryView({ project }: { project: Project }) {
         <PlotCard
           title={t("summary.fractions")}
           name="summary_fractions"
-          csv={() =>
-            seriesCsv(
-              frac.filter((s) => s.label),
-              "P/MPa",
-              "fraction/%",
-            )
-          }
+          csv={() => trendCsv(frac, "fraction/%")}
         >
           {(ref) => (
             <Plot
@@ -534,6 +509,7 @@ export function SummaryView({ project }: { project: Project }) {
         >
           {(ref) => (
             <Plot
+              key={nyqView}
               svgRef={ref}
               series={nyq}
               x={{ label: "$Z$′", unit: "Ω", autoPrefix: true, ...nyqWindow }}

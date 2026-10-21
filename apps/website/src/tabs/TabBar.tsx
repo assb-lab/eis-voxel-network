@@ -5,6 +5,7 @@ import {
   addTab,
   currentProcessId,
   duplicateTab,
+  duplicateProcess,
   moveProcess,
   moveTab,
   ordinal,
@@ -116,6 +117,9 @@ export function TabBar({ project }: { project: Project }) {
               title={t("tab.right")}
             >
               →
+            </button>
+            <button type="button" className="btn small" onClick={() => duplicateProcess(proc.id)}>
+              {t("process.duplicate")}
             </button>
             <button
               type="button"
