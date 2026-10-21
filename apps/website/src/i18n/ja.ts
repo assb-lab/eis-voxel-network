@@ -142,6 +142,18 @@ export const ja: Record<MessageKey, string> = {
   "metric.voidFraction": "Void 率",
   "current.show": "電流密度分布を表示",
   "current.hint": "選択周波数での局所電流密度（Eckhardt et al. 2021, Fig. 3c/d 参照）。",
+  "summary.table": "フィットパラメータ vs 圧力",
+  "summary.hint":
+    "各タブの現在のパラメータ（フィット後はフィット値、可能なら ±1σ）。行をクリックするとタブを開きます。",
+  "summary.open": "このタブを開く",
+  "summary.sigma": "伝導率 vs 圧力",
+  "summary.resistance": "抵抗 vs 圧力",
+  "summary.permittivity": "誘電率 vs 圧力",
+  "summary.capacitance": "キャパシタンス vs 圧力",
+  "summary.fractions": "Void / 粒界 面積率 vs 圧力",
+  "summary.areaFraction": "面積率",
+  "summary.nyquist": "ナイキストプロット（全圧力）",
+  "summary.drt": "DRT（全圧力）",
   "export.svgHint": "ベクター SVG で出力（3.25 in, ACS 1 段幅）",
   "export.pngHint": "600 dpi の PNG で出力",
 };

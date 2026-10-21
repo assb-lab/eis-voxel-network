@@ -177,6 +177,8 @@ export function fitImpedance(
   let iterations = 0;
   let converged = p === 0;
   let J: Float64Array[] = [];
+  // Consecutive iterations with negligible progress (e.g. creeping along a bound).
+  let stalled = 0;
 
   const jacobian = (x0: number[], r0: Float64Array): Float64Array[] => {
     const cols: Float64Array[] = [];
@@ -240,7 +242,9 @@ export function fitImpedance(
         cost = cn;
         lambda = Math.max(lambda / 3, 1e-9);
         improved = true;
-        if (rel < 1e-10 || stepSize < 1e-9) converged = true;
+        // Relative cost decrease / step tolerances (cf. MINPACK ftol, xtol).
+        stalled = rel < 1e-5 ? stalled + 1 : 0;
+        if (rel < 1e-8 || stepSize < 1e-8 || stalled >= 4) converged = true;
         break;
       }
       lambda *= 4;
