@@ -246,10 +246,13 @@ export const en = {
     "Simulate and fit impedance spectra of solid electrolytes whose grain boundaries and voids form a network, following the 2D voxel-network model of Eckhardt et al. (J. Electrochem. Soc. 2021; ACS Appl. Mater. Interfaces 2022).\nThe sample sits between two parallel-plate electrodes (top and bottom) with area A and thickness L. Each pressure gets its own tab, and a summary tab compares them.\nEverything runs locally in your browser; nothing is uploaded.",
   "onb.model.title": "The voxel network",
   "onb.model.body":
-    "The cross-section is a grid of square voxels — bulk or void — with a node at each centre, as in Eckhardt et al. Neighbouring nodes are linked by half-voxel elements: bulk is an R‖C element, a void a pure capacitor.\nGrain boundaries lie on the faces between voxels: a boundary face adds a δ-thick R‖C element between the two bulk voxels. Draw them along the grid lines, or let them be inserted automatically between k×k particles (voxel size d = Dp / k).",
-  "onb.model.bulk": "Within a grain",
-  "onb.model.gb": "Across a GB (δ)",
-  "onb.model.void": "Into a void",
+    "As in Eckhardt et al. (Fig. 1d), the cross-section is a grid of square voxels (bulk or void) of size d with a node at each centre. Every node links to its four neighbours; each link is two half-voxel elements in series — R‖C for bulk, a pure capacitor for a void.\nGrain boundaries lie on the faces between voxels. A link that crosses a boundary face gets one extra δ-thick R‖C element (Z_GB) in series; links along a grain are not affected. The top and bottom rows connect to the electrodes through a half voxel; the side walls carry no current. Draw boundaries along the grid lines, or let them be inserted between k×k particles (d = Dp / k).",
+  "onb.model.lgBulk": "$Z$_{bulk}: R‖C, half voxel",
+  "onb.model.lgGb": "$Z$_{GB}: R‖C across a boundary",
+  "onb.model.lgVoid": "Void half voxel: C only",
+  "onb.model.lgFace": "Grain boundary (voxel face)",
+  "onb.model.lgFaceDetail": "between grains and around voids",
+  "onb.model.lgSides": "Side walls: no current",
   "onb.draw.title": "Draw the microstructure",
   "onb.draw.body":
     "Paint bulk / GB / void with the pen, rectangle or fill tool on the snapping grid (shortcuts B, G, V and P, R, F; Ctrl/⌘+Z to undo). The generator creates square grains with GB lines and random pores.\nLoad an SEM image (jpg, png, svg or tiff) as a semi-transparent tracing aid: set its opacity, crop the part you need, scale X / Y, rotate and shift it with “Adjust…”, or let “Trace” classify the cells by brightness.",
