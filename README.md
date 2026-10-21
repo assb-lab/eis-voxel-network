@@ -4,6 +4,10 @@
 
 [English](#english) is below.
 
+![微細構造エディタとEISスペクトルを表示したデモ画面 / Demo workspace with the microstructure editor and EIS spectra](docs/images/demo-workspace.jpg)
+
+組み込みの LLZO 風デモ（合成データ）を表示した画面です。左で粒界・void の構造を編集し、右でフィット前のモデルと合成スペクトルを比較しています。実測データではありません。
+
 ## 機能
 
 - **過程と圧力の 2 階層タブ**
@@ -125,6 +129,10 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 6. **＋** で次の圧力を追加（直前タブの構造・パラメータを引き継ぐ。除圧の過程では圧力を下げる方向に追加）
 7. **Σ サマリー** で導電率・抵抗・誘電率・void 率などを圧力に対して比較（過程ごとに表示 on/off）。CSV / 図を出力
 
+![加圧と除圧の導電率・抵抗を比較するサマリー画面 / Summary comparing conductivity and resistance during loading and unloading](docs/images/demo-summary.jpg)
+
+同じデモの加圧（青・塗りつぶし）と除圧（橙・白抜き）の比較です。表と曲線はフィット前の現在のモデル値による計算例で、微視的な材料定数と試料全体の見かけの値を区別しています。
+
 プロジェクトはブラウザ（localStorage）に自動保存されます。**保存 / 開く** で JSON ファイルとして保管できます。
 
 **過程を複製** で、その過程の全圧力タブ・測定データ・構造・フィット結果を独立したコピーとして複製できます。
@@ -225,6 +233,8 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 4. Press **Fit**.
 5. Figures: Nyquist (1:1, full or arc view), Bode, DRT, capacitance, permittivity and conductivity. The conductivity figure also shows the apparent σ_total, σ_bulk and σ_GB. Figures follow the ACS guidelines and export as SVG, 600 dpi PNG or CSV.
 6. The summary plots fitted and apparent quantities against pressure, coloured by process. Loading is filled, unloading is open, so hysteresis is visible.
+
+**Screenshots.** The [workspace](docs/images/demo-workspace.jpg) shows the microstructure editor alongside Nyquist, Bode, DRT and other spectra. The [summary](docs/images/demo-summary.jpg) compares loading (blue, filled markers) with unloading (orange, open markers). Both use the built-in synthetic LLZO-like demo **before fitting**, not experimental measurements. Summary values are calculated from the current model parameters; microscopic material constants and apparent sample properties are shown separately.
 
 **Apparent conductivities.**
 
