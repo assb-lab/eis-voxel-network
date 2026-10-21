@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ModelEditor } from "../editor/ModelEditor.tsx";
 import { useT } from "../i18n/index.ts";
 import { EisFigures, type EisFigureData } from "../plot/EisFigures.tsx";
+import { useDrtMode } from "../plot/DrtSwitch.tsx";
 import { formatSi } from "../plot/ticks.ts";
 import { sameFitInputs, tabTitle, updateTab, type PressureTab } from "../state/project.ts";
 import type { SimulateResult } from "../worker/compute.ts";
@@ -31,6 +32,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
   const [fitError, setFitError] = useState<string | null>(null);
   const [showCurrent, setShowCurrent] = useState(false);
   const [currentF, setCurrentF] = useState(1e3);
+  const [drtMode, setDrtMode] = useDrtMode();
   const cancelRef = useRef<(() => void) | null>(null);
   const reqRef = useRef(0);
 
@@ -51,6 +53,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
         measured: tab.data,
         lambda: tab.drtLambda,
         currentAt: showCurrent ? currentF : null,
+        drtMode,
       })
         .then((r) => {
           if (id === reqRef.current) {
@@ -65,7 +68,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
       reqRef.current++;
     };
     // params is captured through paramsKey.
-  }, [tab.structure, paramsKey, freq, tab.data, tab.drtLambda, showCurrent, currentF]);
+  }, [tab.structure, paramsKey, freq, tab.data, tab.drtLambda, showCurrent, currentF, drtMode]);
 
   useEffect(() => () => cancelRef.current?.(), []);
 
@@ -113,14 +116,14 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     () => ({
       measured: tab.data ?? undefined,
       model: sim?.model,
-      drtMeasured: sim?.drtMeasured ?? undefined,
-      drtModel: sim?.drtModel,
+      drtMeasured: sim?.drtMode === drtMode ? (sim.drtMeasured ?? undefined) : undefined,
+      drtModel: sim?.drtMode === drtMode ? sim.drtModel : undefined,
       metrics: sim?.metrics,
       rs: params.rs,
       area: tab.specs.area.value,
       thickness: tab.specs.thickness.value,
     }),
-    [tab.data, sim, tab.specs.area.value, tab.specs.thickness.value],
+    [tab.data, sim, tab.specs.area.value, tab.specs.thickness.value, drtMode],
   );
 
   const fLo = Math.min(...freq);
@@ -172,7 +175,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
                 checked={showCurrent}
                 onChange={(e) => setShowCurrent(e.target.checked)}
               />
-              {t("current.show")}
+              <span title={t("current.hint")}>{t("current.show")}</span>
             </label>
             <label className="inline grow">
               <input
@@ -202,7 +205,12 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
           error={fitError ?? simError}
         />
         <div data-tour="plots">
-          <EisFigures data={figData} name={fileStem(tab)} />
+          <EisFigures
+            data={figData}
+            name={fileStem(tab)}
+            drtMode={drtMode}
+            onDrtMode={setDrtMode}
+          />
         </div>
       </div>
     </div>

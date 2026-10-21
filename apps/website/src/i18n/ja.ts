@@ -18,6 +18,23 @@ export const ja: Record<MessageKey, string> = {
   "plot.drt": "緩和時間分布 (DRT)",
   "plot.capacitance": "キャパシタンス",
   "plot.permittivity": "誘電率",
+  "plot.permittivityHint":
+    "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A)。全セルから換算した見かけの比誘電率で、電極分極も含みます。DRT の切替では変わりません。",
+  "drt.source": "DRT の対象",
+  "drt.cell": "全セル",
+  "drt.sample": "試料",
+  "drt.cellHint":
+    "全セルの DRT。直列抵抗と電極 CPE を含みます。CPE (n < 1) は長時定数側の分布にも現れます。",
+  "drt.sampleHint":
+    "試料の DRT。モデルは Rs と電極 CPE を除外して計算。測定データは現在のモデル値の Rs と CPE を差し引いた補正で、独立した測定による分離ではありません。",
+  "drt.measuredCorrected": "測定（モデル補正）",
+  "drt.modelSample": "モデル（試料）",
+  "fit.bulkOutsideBand":
+    "bulk の緩和周波数の目安 {f} が対象帯域外です。ε_bulk の感度が弱い可能性があるため、独立測定値での固定を推奨します。",
+  "fit.bulkBandHint":
+    "f_bulk = σ_bulk / (2πε₀ε_bulk)。測定データがある場合は選択したフィット帯域、なければ表示帯域 (0.1 Hz–10 MHz) と比較します。パラメータは自動では変更しません。",
+  "metric.sigmaGbHint":
+    "L/[A(R_total − R_bulk)] で定義する試料全体の見かけの値です。粒界層そのものの導電率 σ_GB（材料パラメータ）とは異なります。",
   "plot.measured": "測定",
   "plot.model": "モデル",
   "plot.empty": "データなし",
@@ -52,7 +69,7 @@ export const ja: Record<MessageKey, string> = {
   "model.rectFaces.outlineHint": "選んだ voxel の外周に粒界（1 つの粒子）",
   "model.rectFaces.allHint": "範囲内のすべての境界に粒界（voxel ごとに別の粒子）",
   "model.legacyGb":
-    "旧形式の粒界セルが {n} 個あります。粒界は voxel 間の境界として描くようになりました。",
+    "旧形式の粒界セルが {n} 個あります。配置によって幾何学換算に誤差が生じるため、定量比較には面境界へ変換し、構造と物性を再確認してください。",
   "model.convertGb": "境界に変換",
   "model.generator": "自動生成",
   "model.gen.grain": "粒子 (セル)",
@@ -186,7 +203,8 @@ export const ja: Record<MessageKey, string> = {
   "metric.cGeo": "C_geo = ε0 εr,bulk A / L",
   "metric.voidFraction": "Void 率",
   "current.show": "電流密度分布を表示",
-  "current.hint": "選択周波数での局所電流密度（Eckhardt et al. 2021, Fig. 3c/d 参照）。",
+  "current.hint":
+    "導電電流と変位電流の和の振幅を示します。周波数ごとに最大値で正規化するため、色の強さを周波数間で絶対比較できません（Eckhardt et al. 2021, Fig. 3c/d 参照）。",
   "summary.table": "フィットパラメータ vs 圧力",
   "summary.hint":
     "各タブの現在のパラメータ（フィット後はフィット値、可能なら ±1σ）。行をクリックするとタブを開きます。",

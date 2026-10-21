@@ -4,6 +4,7 @@ import {
   specValues,
   toModelParams,
   type ParamKey,
+  type DrtMode,
 } from "@eis/core";
 import { useEffect, useMemo, useState } from "react";
 import { useT } from "../i18n/index.ts";
@@ -15,6 +16,7 @@ import { CATEGORICAL, sequential } from "../plot/palette.ts";
 import { Plot, type MarkerShape, type Series } from "../plot/Plot.tsx";
 import { PlotCard } from "../plot/PlotCard.tsx";
 import { formatSi } from "../plot/ticks.ts";
+import { DrtSwitch, useDrtMode } from "../plot/DrtSwitch.tsx";
 import { GB_AREAL, META_BY_KEY, fmtNum } from "../state/params.ts";
 import {
   setActive,
@@ -51,6 +53,7 @@ function trendCsv(series: Series[], yName: string): string {
 function useSummary(
   tabs: PressureTab[],
   procOf: (t: PressureTab) => Process,
+  drtMode: DrtMode,
 ): { rows: Row[]; errors: string[] } {
   const [sims, setSims] = useState<Record<string, SimulateResult>>({});
   const [computedTabs, setComputedTabs] = useState<PressureTab[] | null>(null);
@@ -67,6 +70,7 @@ function useSummary(
           measured: t.data,
           lambda: t.drtLambda,
           currentAt: null,
+          drtMode,
         })
           .then((r) => [t.id, r] as const)
           .catch((error: Error) => {
@@ -83,12 +87,13 @@ function useSummary(
     return () => {
       alive = false;
     };
-  }, [tabs]);
+  }, [tabs, drtMode]);
   return {
     rows: tabs.map((tab) => ({
       tab,
       proc: procOf(tab),
-      sim: computedTabs === tabs ? (sims[tab.id] ?? null) : null,
+      sim:
+        computedTabs === tabs && sims[tab.id]?.drtMode === drtMode ? (sims[tab.id] ?? null) : null,
     })),
     errors: computedTabs === tabs ? errors : [],
   };
@@ -97,6 +102,7 @@ function useSummary(
 export function SummaryView({ project }: { project: Project }) {
   const t = useT();
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const [drtMode, setDrtMode] = useDrtMode();
   const visible = project.processes.filter((pr) => !hidden.has(pr.id));
   // Rows: process order, then pressure (ascending while loading, descending while unloading).
   const tabs = useMemo(
@@ -110,7 +116,7 @@ export function SummaryView({ project }: { project: Project }) {
     [project, hidden],
   );
   const procById = new Map(project.processes.map((pr) => [pr.id, pr]));
-  const { rows, errors } = useSummary(tabs, (tab) => procById.get(tab.processId)!);
+  const { rows, errors } = useSummary(tabs, (tab) => procById.get(tab.processId)!, drtMode);
   const multi = new Set(rows.map((r) => r.proc.id)).size > 1;
   const procIndex = (pr: Process) => project.processes.indexOf(pr);
   const procColor = (pr: Process) => CATEGORICAL[procIndex(pr) % CATEGORICAL.length];
@@ -541,12 +547,18 @@ export function SummaryView({ project }: { project: Project }) {
           )}
         </PlotCard>
         <PlotCard
-          title={t("summary.drt")}
-          name="summary_drt"
-          csv={() => seriesCsv(drt, "tau/s", "gamma/Ohm")}
+          title={
+            <span title={t(`drt.${drtMode}Hint`)}>
+              {t("summary.drt")} · {t(`drt.${drtMode}`)}
+            </span>
+          }
+          name={`summary_drt_${drtMode}`}
+          controls={<DrtSwitch mode={drtMode} onChange={setDrtMode} />}
+          csv={() => seriesCsv(drt, "tau/s", `gamma_${drtMode}/Ohm`)}
         >
           {(ref) => (
             <Plot
+              key={drtMode}
               svgRef={ref}
               series={drt}
               x={{ label: "$τ$", unit: "s", scale: "log" }}

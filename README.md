@@ -81,6 +81,22 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 区分定数 γ(ln τ) + 2 階微分 Tikhonov 正則化 + 非負制約（fast NNLS）。ブロッキング電極の直列容量を同時に推定します。λ は各タブで変更できます。
 
+- **全セル / 試料** を圧力タブとサマリーで切り替えます。既定は全セル、選択はブラウザに保存します。CSV / SVG / PNG のファイル名にも `cell` / `sample` を付けます。
+- 全セルは電極 CPE を含みます。n < 1 の CPE は長時定数側にも分布を生むため、大きな DRT ピークだけを試料の緩和抵抗と解釈できません。
+- 試料モードでは、モデルは `R_s` と CPE を含めずに計算します。測定データは**現在のモデル値**の `R_s + Z_CPE` を測定周波数ごとに差し引いた「測定（モデル補正）」です。独立測定で電極を分離した結果ではなく、補正値の不確かさも DRT に伝播していません。ナイキスト・誘電率など他の図は全セルのままです。
+
+### 出力の意味と近似の規約
+
+- 見かけの `σ_GB = L/[A(R_total − R_bulk)]` は試料全体の抵抗差からの換算値で、粒界層そのものの材料定数ではありません。
+- `ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A)` は全セルの見かけの比誘電率です。電極分極を含みます。
+- 電流マップは導電電流と変位電流の和の振幅を示し、周波数ごとに最大値を1へ正規化します。周波数間の色を絶対電流として比較できません。
+- `f_bulk = σ_bulk/(2πε₀ε_bulk)` が選択した測定帯域外（データがなければ表示帯域 0.1 Hz–10 MHz の外）で、ε_bulk が自由な場合は固定を勧める警告を表示します。プリセットからの目安は Li₆PS₅Cl 約240 MHz、LGPS 約720 MHzです。警告は感度の保証や自動固定ではありません。
+- 2D 断面は奥行き方向に一様な strip 構造に相当し、3D での迂回経路を表現しません。圧力はソルバの物理方程式への入力ではなく、圧力タブごとに構造と物性を与えます。
+- 面粒界の δ 素子は voxel の厚さ換算の外へ直列に追加する薄層近似です。δ が粒径に比べて十分小さい場合を想定します。
+- 階段状に描いた斜めの粒界は面積を過大評価します。理想的な45°の均一薄層では階段面積が√2倍となり、面積だけからの抵抗は1/√2倍になる目安があります。任意のネットワークをこの係数で一律補正できるわけではありません。
+- 旧GBセルは配置に依存した幾何学換算を含み、任意形状の定量比較には向きません。読込時の警告から面境界へ変換し、構造・物性・フィットを再確認してください。変換は旧モデルと同じスペクトルを保証しません。
+- 現在の端面は有限グリッドで、周期境界ではありません。縦にN粒子なら内部の粒界はN−1枚です。端面の規約と独立した界面空隙は [#42・#43 の設計案](docs/interface-and-volume-conventions.md) に整理しています。
+
 ### ナイキストの円弧表示
 
 円弧の終端は、モデルの `R_s + R_total` と測定データから推定した終端の大きい方とします。測定データの終端は、最低周波数側から −Z″ が減少し続ける区間（電極のテール）を辿り、その極小点から推定します。終端の 1.15 倍をきりのよい目盛りに切り上げ、縦横比 1:1 のまま拡大します（フィット前にモデルと測定の円弧がずれていても、どちらも切れません）。片方しか求められない場合はその値を使います。テールしか測定されておらず、モデルからもデータからも終端を判定できない場合は、円弧切替を無効にして全体を表示します。全体 / 円弧を切り替えるとドラッグズームは解除されます。
@@ -199,6 +215,12 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 **What a fit can determine.** With face boundaries the spectrum is exactly unchanged when (δ, σ_GB, ε_GB) or (D_p, δ) are scaled together, when grain size is traded for boundary properties via (D_p, σ_GB, ε_GB), and when only L/A is kept. Freeing a whole group is flagged before the fit. After the fit, the singular values of the Jacobian give a condition number and the parameter sets the data cannot resolve. Their errors read "not determined"; the others come from a pseudo-inverse covariance. The δ-independent **area-specific** boundary resistance r_GB^A = δ/σ_GB and capacitance c_GB^A = ε₀ε_GB/δ are reported with errors; σ_GB and ε_GB follow from them once δ is fixed from independent information. δ, D_p, A and L are fixed by default.
 
 **Projects** are autosaved in the browser and can be saved and opened as JSON (format v2 above; v1 files migrate automatically).
+
+**DRT source and interpretation.** Pressure tabs and the summary switch between **Whole cell** (default) and **Sample**, remembered locally. Export filenames carry `cell` or `sample`. A fractional electrode CPE also produces a long-time DRT distribution. The sample model excludes Rs and CPE; measured sample DRT subtracts these terms at the current model values and is labelled **Measured (model corrected)**. This is not an independent electrode separation and does not propagate correction uncertainty. Other spectra remain whole-cell values.
+
+**Limits and conventions.** Apparent σ_GB = L/[A(R_total−R_bulk)] is not the intrinsic boundary conductivity. ε′(f) is the whole-cell apparent permittivity including electrode polarization. Current maps show conduction plus displacement current and normalize each frequency separately. When the intrinsic bulk RC estimate σ_bulk/(2πε₀ε_bulk) lies outside the selected measurement band (or the 0.1 Hz–10 MHz display band without data), a free ε_bulk triggers a recommendation to fix it independently. This is an advisory, not automatic fitting or a sensitivity guarantee.
+
+The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
 
 ## 参考文献 / References
 

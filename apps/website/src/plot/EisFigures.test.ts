@@ -70,3 +70,19 @@ test("zero apparent DC conductivity remains a visible and exported reference", (
   expect(plot.series.find((s) => s.label === "$σ$_{total}")?.y).toEqual([0, 0]);
   expect(mock.csv.void_conductivity()).toContain("total");
 });
+
+test("sample DRT exports its source and corrected measurement provenance", () => {
+  const drt = { tau: [1, 10], gamma: [2, 3] } as unknown as import("@eis/core").DrtResult;
+  renderToStaticMarkup(
+    createElement(EisFigures, {
+      name: "corrected",
+      drtMode: "sample",
+      data: { drtMeasured: drt, drtModel: drt, area: 1e-4, thickness: 5e-4 },
+    }),
+  );
+  const csv = mock.csv.corrected_drt_sample();
+  expect(csv).toContain("gamma_sample/Ohm");
+  expect(csv).toContain("drt.measuredCorrected");
+  expect(csv).toContain("drt.modelSample");
+  expect(csv).toContain("1,2");
+});

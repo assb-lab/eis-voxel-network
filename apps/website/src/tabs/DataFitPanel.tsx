@@ -2,6 +2,7 @@ import {
   freeParams,
   parseImpedance,
   structuralDegeneracies,
+  specValues,
   type FitProgress,
   type Macroscopic,
   type Weighting,
@@ -9,6 +10,7 @@ import {
 import { useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
+import { bulkOutsideBand } from "../lib/interpretation.ts";
 import { formatSi } from "../plot/ticks.ts";
 import { GB_AREAL, PARAM_META, fmtNum, symbolList } from "../state/params.ts";
 import { getProject, updateTab, type PressureTab } from "../state/project.ts";
@@ -40,7 +42,9 @@ export function MetricsTable({ m, t }: { m: Macroscopic; t: ReturnType<typeof us
       <tbody>
         {rows.map(([k, v]) => (
           <tr key={k}>
-            <th scope="row">{k}</th>
+            <th scope="row" title={k === t("metric.sigmaGb") ? t("metric.sigmaGbHint") : undefined}>
+              {k}
+            </th>
             <td>{v}</td>
           </tr>
         ))}
@@ -99,6 +103,11 @@ export function DataFitPanel({
   const r = tab.result;
   const degenerate = structuralDegeneracies(freeParams(tab.specs, tab.useCpe), tab.structure);
   const undetermined = new Set(r?.identifiability?.degenerate.flat() ?? []);
+  const available = data
+    ? data.freq.filter((f) => f >= tab.fit.fMin && f <= tab.fit.fMax)
+    : [0.1, 1e7];
+  const outside = bulkOutsideBand(specValues(tab.specs), available);
+  const freeEpsBulk = freeParams(tab.specs, tab.useCpe).includes("epsBulk");
 
   return (
     <section
@@ -247,6 +256,11 @@ export function DataFitPanel({
           ⚠ <Rich text={t(`fit.degenerate.${g.id}`)} />
         </p>
       ))}
+      {outside !== null && freeEpsBulk && (
+        <p className="small warn" title={t("fit.bulkBandHint")}>
+          ⚠ {t("fit.bulkOutsideBand", { f: formatSi(outside, "Hz") })}
+        </p>
+      )}
       <div className="form-row">
         {busy ? (
           <button type="button" className="btn" onClick={onCancel}>

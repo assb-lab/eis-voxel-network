@@ -290,6 +290,10 @@ textarea:focus-visible {
   flex: 1;
 }
 
+.plot-card h2 {
+  flex-wrap: wrap;
+}
+
 /* ---------- Figures ---------- */
 
 /* Figure size (data-figsize on <html>): minimum column width and maximum plot width. */
