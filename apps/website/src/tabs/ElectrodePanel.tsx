@@ -68,11 +68,11 @@ export function ElectrodePanel({ tab, busy }: { tab: PressureTab; busy: boolean 
                 <p className="small muted">{t("contact.zeroGap")}</p>
               )}
               <div className="contact-mask" role="group" aria-label={t(`contact.${key}`)}>
-                {side.mask.map((value, x) => (
+                {side.mask.map((_, x) => (
                   <button
                     key={x}
                     type="button"
-                    aria-pressed={value === 1}
+                    aria-pressed={inContact(side, x)}
                     aria-label={`${t(`contact.${key}`)} ${t("contact.column", { n: x + 1 })}`}
                     title={inContact(side, x) ? t("contact.touch") : t("contact.void")}
                     onClick={() => set({ mask: side.mask.map((v, i) => (i === x ? 1 - v : v)) })}

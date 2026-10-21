@@ -1,6 +1,7 @@
 import { useT, type T } from "../i18n/index.ts";
 import {
   SUMMARY,
+  canAddTabs,
   addProcess,
   addTab,
   currentProcessId,
@@ -31,6 +32,12 @@ export function TabBar({ project }: { project: Project }) {
   const pid = currentProcessId(project);
   const proc = project.processes.find((x) => x.id === pid) ?? project.processes[0];
   const tabs = tabsOf(project, proc.id);
+  const canAppend = canAddTabs(project);
+  const canCopyProcess = canAddTabs(
+    project,
+    tabs.length,
+    tabs.reduce((n, tab) => n + (tab.data?.freq.length ?? 0), 0),
+  );
   const onSummary = project.active === SUMMARY;
   const active = tabs.find((x) => x.id === project.active);
 
@@ -55,7 +62,13 @@ export function TabBar({ project }: { project: Project }) {
               <span className="count">{tabsOf(project, p.id).length}</span>
             </button>
           ))}
-          <button type="button" className="tab add" onClick={addProcess} title={t("process.add")}>
+          <button
+            type="button"
+            className="tab add"
+            disabled={!canAppend}
+            onClick={addProcess}
+            title={t("process.add")}
+          >
             ＋ {t("process.addShort")}
           </button>
           <button
@@ -118,7 +131,12 @@ export function TabBar({ project }: { project: Project }) {
             >
               →
             </button>
-            <button type="button" className="btn small" onClick={() => duplicateProcess(proc.id)}>
+            <button
+              type="button"
+              className="btn small"
+              disabled={!canCopyProcess}
+              onClick={() => duplicateProcess(proc.id)}
+            >
               {t("process.duplicate")}
             </button>
             <button
@@ -158,7 +176,13 @@ export function TabBar({ project }: { project: Project }) {
                 {!tab.data && <span className="dot" title={t("tab.noData")} />}
               </button>
             ))}
-            <button type="button" className="tab add" onClick={addTab} title={t("tab.add")}>
+            <button
+              type="button"
+              className="tab add"
+              disabled={!canAppend}
+              onClick={addTab}
+              title={t("tab.add")}
+            >
               ＋
             </button>
           </div>
@@ -183,7 +207,12 @@ export function TabBar({ project }: { project: Project }) {
               <button type="button" className="btn small" onClick={sortTabsByPressure}>
                 {t("tab.sort")}
               </button>
-              <button type="button" className="btn small" onClick={() => duplicateTab(active.id)}>
+              <button
+                type="button"
+                className="btn small"
+                disabled={!canAddTabs(project, 1, active.data?.freq.length ?? 0)}
+                onClick={() => duplicateTab(active.id)}
+              >
                 {t("tab.duplicate")}
               </button>
               <button

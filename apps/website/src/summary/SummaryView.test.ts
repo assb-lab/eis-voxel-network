@@ -8,7 +8,16 @@ import { SummaryView, contactCells } from "./SummaryView.tsx";
 const mock = vi.hoisted(() => ({
   plots: [] as PlotProps[],
   csv: {} as Record<string, () => string>,
+  effects: [] as (() => unknown)[],
+  simulate: vi.fn(async (_request: unknown) => ({})),
 }));
+vi.mock("react", async (original) => ({
+  ...(await original<typeof import("react")>()),
+  useEffect: (effect: () => unknown) => {
+    mock.effects.push(effect);
+  },
+}));
+vi.mock("../worker/client.ts", () => ({ simulateAsync: mock.simulate }));
 vi.mock("../i18n/index.ts", () => ({ useT: () => (key: string) => key }));
 vi.mock("../plot/Plot.tsx", () => ({
   Plot: (props: PlotProps) => {
@@ -33,6 +42,8 @@ vi.mock("../plot/PlotCard.tsx", () => ({
 
 beforeEach(() => {
   mock.plots.length = 0;
+  mock.effects = [];
+  mock.simulate.mockClear();
   mock.csv = {};
 });
 test("multi-process trend CSV contains measurements and named process/quantity columns", () => {
@@ -93,3 +104,39 @@ test("summary table CSV keeps the contact arrangement and gap, not only the rate
   expect(html).toContain("contact.top (%)");
   expect(html).not.toContain("top_contact_mask");
 });
+
+test.each(["autoGb off", "unaligned grid", "legacy GB", "gap", "allowed"])(
+  "summary simulation uses the same effective correction as a pressure tab: %s",
+  async (kind) => {
+    const { filled, GB, specValues, toModelParams, simulate } = await import("@eis/core");
+    const { effectiveEndCorrection } = await import("../state/project.ts");
+    const p = newProject(),
+      tab = p.tabs[0];
+    tab.structure = filled(6, 6);
+    tab.autoGb = true;
+    tab.cellsPerParticle = 3;
+    tab.endCorrection = true;
+    tab.data = { freq: [1000, 100, 10], re: [1, 1, 1], im: [-1, -1, -1], fileName: "small.csv" };
+    if (kind === "autoGb off") tab.autoGb = false;
+    if (kind === "unaligned grid") tab.structure = filled(6, 5);
+    if (kind === "legacy GB") tab.structure.cells[0] = GB;
+    if (kind === "gap")
+      tab.electrodes = {
+        top: { mask: [0, 1, 1, 1, 1, 1], gap: 1e-7, eps: 1 },
+        bottom: { mask: Array(6).fill(1), gap: 0, eps: 1 },
+      };
+    renderToStaticMarkup(createElement(SummaryView, { project: p }));
+    const cleanups = mock.effects.map((f) => f());
+    const request = mock.simulate.mock
+      .calls[0]?.[0] as unknown as import("../worker/compute.ts").SimulateRequest;
+    const params = toModelParams(specValues(tab.specs), {
+      ...tab,
+      endCorrection: effectiveEndCorrection(tab),
+    });
+    expect(!!request.params.endCorrection).toBe(kind === "allowed");
+    expect(simulate(request.structure, request.params, request.freq)).toEqual(
+      simulate(tab.structure, params, request.freq),
+    );
+    for (const cleanup of cleanups) if (typeof cleanup === "function") cleanup();
+  },
+);

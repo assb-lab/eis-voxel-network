@@ -14,12 +14,14 @@ import { Rich } from "../lib/Rich.tsx";
 import { bulkOutsideBand } from "../lib/interpretation.ts";
 import { formatSi } from "../plot/ticks.ts";
 import { GB_AREAL, PARAM_META, fmtNum, symbolList } from "../state/params.ts";
-import { getProject, updateTab, type PressureTab } from "../state/project.ts";
+import { getProject, updateTab, spectrumPointCount, type PressureTab } from "../state/project.ts";
+import { checkSpectrumSize, MAX_PROJECT_POINTS, MAX_FIT_ITERATIONS } from "../state/limits.ts";
 import { NumInput } from "./ParamForm.tsx";
 
 export async function readSpectrumFile(file: File) {
   const text = await file.text();
   const p = parseImpedance(text);
+  checkSpectrumSize(p.freq.length);
   return { data: { freq: p.freq, re: p.re, im: p.im, fileName: file.name }, warnings: p.warnings };
 }
 
@@ -79,6 +81,8 @@ export function DataFitPanel({
     if (!file) return;
     try {
       const { data, warnings } = await readSpectrumFile(file);
+      if (spectrumPointCount(getProject(), tab.id) + data.freq.length > MAX_PROJECT_POINTS)
+        throw new Error(`A project may contain at most ${MAX_PROJECT_POINTS} spectrum points`);
       updateTab(tab.id, (cur) => ({
         data,
         result: null,
@@ -226,7 +230,7 @@ export function DataFitPanel({
           <input
             type="number"
             min={1}
-            max={500}
+            max={MAX_FIT_ITERATIONS}
             value={tab.fit.maxIterations}
             disabled={busy}
             onChange={(e) =>
@@ -234,7 +238,7 @@ export function DataFitPanel({
                 fit: {
                   ...c.fit,
                   maxIterations: Math.min(
-                    500,
+                    MAX_FIT_ITERATIONS,
                     Math.max(1, Math.round(Number(e.target.value) || 1)),
                   ),
                 },

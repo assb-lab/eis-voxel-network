@@ -31,3 +31,9 @@ test("out-of-band warning follows the selected fit band and the free permittivit
   tab.specs.epsBulk.fit = false;
   expect(render()).not.toContain("fit.bulkOutsideBand");
 });
+
+test("spectrum-file import uses the same point limit as project import", async () => {
+  const { readSpectrumFile } = await import("./DataFitPanel.tsx");
+  const data = Array.from({ length: 2049 }, (_, i) => `${i + 1},1,-1`).join("\n");
+  await expect(readSpectrumFile(new File([data], "too-many.csv"))).rejects.toThrow("2048");
+});
