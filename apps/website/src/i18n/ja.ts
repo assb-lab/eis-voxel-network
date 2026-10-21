@@ -244,10 +244,13 @@ export const ja: Record<MessageKey, string> = {
     "粒界と void がネットワークを形成した固体電解質のインピーダンスを、Eckhardt ら（J. Electrochem. Soc. 2021; ACS Appl. Mater. Interfaces 2022）の 2D voxel ネットワークモデルでシミュレーション・フィッティングします。\n試料は上下の平行平板電極（面積 A、厚み L）に挟まれています。圧力ごとにタブを作り、サマリータブで比較できます。\n計算はすべてブラウザ内で行われ、データは送信されません。",
   "onb.model.title": "voxel ネットワーク",
   "onb.model.body":
-    "Eckhardt らと同様に、断面を正方形 voxel（バルク・void）のグリッドで表し、各 voxel の中心にノードを置きます。隣接ノード間は半 voxel 分の素子で結ばれ、バルクは R‖C、void は容量のみです。\n粒界は voxel 間の境界にあり、粒界のある境界では 2 つのバルク voxel の間に厚み δ の R‖C 素子が入ります。グリッド線に沿って描くか、k×k 粒子間に自動で挿入できます（voxel サイズ d = Dp / k）。",
-  "onb.model.bulk": "粒内",
-  "onb.model.gb": "粒界 (δ) を横切る",
-  "onb.model.void": "void へ",
+    "Eckhardt ら（Fig. 1d）と同様に、断面を一辺 d の正方形 voxel（バルク・void）のグリッドで表し、各 voxel の中心にノードを置きます。各ノードは上下左右の 4 方向の隣とつながり、1 本の枝は半 voxel 分の素子 2 つの直列です（バルクは R‖C、void は容量のみ）。\n粒界は voxel 間の境界にあります。粒界のある境界を横切る枝にだけ、厚み δ の R‖C（Z_GB）が 1 つ直列に入り、粒内の枝は変わりません。上下の行は半 voxel を介して電極につながり、左右の端には電流が流れません。粒界はグリッド線に沿って描くか、k×k 粒子間に自動で挿入できます（d = Dp / k）。",
+  "onb.model.lgBulk": "$Z$_{bulk}: 半 voxel の R‖C",
+  "onb.model.lgGb": "$Z$_{GB}: 粒界を横切る R‖C",
+  "onb.model.lgVoid": "void の半 voxel: C のみ",
+  "onb.model.lgFace": "粒界（voxel 間の境界）",
+  "onb.model.lgFaceDetail": "粒子間と空隙の周囲",
+  "onb.model.lgSides": "左右の端: 電流ゼロ",
   "onb.draw.title": "微細構造を描く",
   "onb.draw.body":
     "グリッドにスナップするペン・矩形・塗りつぶしでバルク / 粒界 / void を描きます（ショートカット B, G, V と P, R, F、Ctrl/⌘+Z で元に戻す）。自動生成で正方形粒子＋粒界ライン＋ランダムな空孔を作れます。\nSEM 画像（jpg, png, svg, tiff）を半透明の下敷きとして読み込み、不透明度を調整できます。「調整…」で使う範囲の切り取り・X / Y 拡大縮小・回転・位置合わせができ、「トレース」で輝度からセルを自動分類することもできます。",
