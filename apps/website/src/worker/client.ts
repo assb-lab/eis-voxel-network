@@ -14,9 +14,9 @@ import {
 } from "@eis/core";
 import {
   TaskCache,
+  STRUCTURE_CACHE_LIMIT,
   runTask,
   withSeries,
-  type DrtTask,
   type ExtrasOut,
   type ExtrasTask,
   type FitDone,
@@ -110,7 +110,13 @@ class Pool {
     let msg: Task = t;
     if (t.type !== "drt" && t.structure) {
       if (slot.keys.has(t.key)) msg = { ...t, structure: undefined };
-      else slot.keys.add(t.key);
+      else {
+        slot.keys.add(t.key);
+        // Match the worker's FIFO eviction; an old structure must be resent
+        // when revisiting a tab after many edits or pressure simulations.
+        if (slot.keys.size > STRUCTURE_CACHE_LIMIT)
+          slot.keys.delete(slot.keys.values().next().value!);
+      }
     }
     slot.busy = job;
     slot.worker.postMessage({ id: 0, task: msg });
@@ -220,18 +226,23 @@ export async function simulateAsync(req: Omit<SimulateRequest, "type">): Promise
   );
   // Compute the sample directly: subtracting a huge CPE from the model total
   // would lose small sample features to cancellation.
-  const [sample] = await spectra(req.structure, [req.params], req.freq, group, true);
-  const model = withSeries(req.params, req.freq, sample);
-  const source = drtMode === "sample" ? { freq: req.freq, ...sample } : model;
-  const drtModel = p.run<DrtResult>(
-    { type: "drt", freq: source.freq, re: source.re, im: source.im, lambda: req.lambda } as DrtTask,
-    group,
+  const modelTask = spectra(req.structure, [req.params], req.freq, group, true).then(
+    async ([sample]) => {
+      const model = withSeries(req.params, req.freq, sample);
+      const source = drtMode === "sample" ? { freq: req.freq, ...sample } : model;
+      const drt = await p.run<DrtResult>(
+        { type: "drt", freq: source.freq, re: source.re, im: source.im, lambda: req.lambda },
+        group,
+      );
+      return { model, drt };
+    },
   );
-  const [x, d] = await Promise.all([extras, drtModel]);
+  // Observe both branches immediately, including errors before the spectra finish.
+  const [x, { model, drt }] = await Promise.all([extras, modelTask]);
   return {
     drtMode,
     model,
-    drtModel: d,
+    drtModel: drt,
     drtMeasured: x.drtMeasured,
     metrics: x.metrics,
     current: x.current,

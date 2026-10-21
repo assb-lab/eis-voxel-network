@@ -110,6 +110,8 @@ export interface ExtrasOut {
 }
 
 /** Per-worker caches of structures and their networks (few entries, oldest dropped first). */
+export const STRUCTURE_CACHE_LIMIT = 16;
+
 export class TaskCache {
   private structures = new Map<number, Structure>();
   private nets = new Map<string, Network>();
@@ -117,7 +119,8 @@ export class TaskCache {
   structure(key: number, s?: Structure): Structure {
     if (s) {
       this.structures.set(key, s);
-      if (this.structures.size > 16) this.structures.delete(this.structures.keys().next().value!);
+      if (this.structures.size > STRUCTURE_CACHE_LIMIT)
+        this.structures.delete(this.structures.keys().next().value!);
     }
     const out = this.structures.get(key);
     if (!out) throw new Error("Structure missing from the worker cache.");
