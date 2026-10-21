@@ -1,0 +1,72 @@
+import { describe, expect, test } from "vite-plus/test";
+import {
+  addProcess,
+  addTab,
+  deserialize,
+  getProject,
+  newProject,
+  removeTab,
+  serialize,
+  setProject,
+  sortTabsByPressure,
+  tabsOf,
+} from "./project.ts";
+
+describe("processes", () => {
+  test("version 1 projects migrate into a single first loading", () => {
+    const v2 = newProject();
+    const v1 = JSON.parse(serialize(v2));
+    v1.version = 1;
+    delete v1.processes;
+    delete v1.activeProcess;
+    for (const t of v1.tabs) delete t.processId;
+    const p = deserialize(JSON.stringify(v1));
+    expect(p.version).toBe(2);
+    expect(p.processes).toHaveLength(1);
+    expect(p.processes[0]).toMatchObject({ kind: "load", cycle: 1 });
+    expect(p.tabs.every((t) => t.processId === p.processes[0].id)).toBe(true);
+  });
+
+  test("processes follow loading → unloading → next loading and round-trip", () => {
+    setProject(newProject());
+    addProcess();
+    addProcess();
+    const p = getProject();
+    expect(p.processes.map((x) => [x.kind, x.cycle])).toEqual([
+      ["load", 1],
+      ["unload", 1],
+      ["load", 2],
+    ]);
+    // The new process starts from the previous process's last tab.
+    expect(tabsOf(p, p.processes[2].id)[0].pressure).toBe(100);
+    const back = deserialize(serialize(p));
+    expect(back.processes).toEqual(p.processes);
+    expect(back.tabs.map((t) => t.processId)).toEqual(p.tabs.map((t) => t.processId));
+  });
+
+  test("unloading steps down and sorts descending; the last tab of a process stays", () => {
+    setProject(newProject());
+    addProcess();
+    addTab();
+    addTab();
+    const p = getProject();
+    const unload = p.processes[1];
+    expect(tabsOf(p, unload.id).map((t) => t.pressure)).toEqual([100, 50, 0]);
+    // Shuffle, then sort.
+    setProject({ ...p, tabs: [p.tabs[0], p.tabs[2], p.tabs[3], p.tabs[1]] });
+    sortTabsByPressure();
+    expect(tabsOf(getProject(), unload.id).map((t) => t.pressure)).toEqual([100, 50, 0]);
+    const loadTab = tabsOf(getProject(), getProject().processes[0].id)[0];
+    removeTab(loadTab.id);
+    expect(getProject().tabs.some((t) => t.id === loadTab.id)).toBe(true);
+  });
+
+  test("rejects processes without tabs and tabs of unknown processes", () => {
+    const p = JSON.parse(serialize(newProject()));
+    p.processes.push({ id: "pX", kind: "unload", cycle: 1, label: "" });
+    expect(() => deserialize(JSON.stringify(p))).toThrow();
+    const q = JSON.parse(serialize(newProject()));
+    q.tabs[0].processId = "nope";
+    expect(() => deserialize(JSON.stringify(q))).toThrow();
+  });
+});

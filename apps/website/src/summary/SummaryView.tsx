@@ -10,7 +10,15 @@ import { Plot, type MarkerShape, type Series } from "../plot/Plot.tsx";
 import { PlotCard } from "../plot/PlotCard.tsx";
 import { formatSi } from "../plot/ticks.ts";
 import { META_BY_KEY, fmtNum } from "../state/params.ts";
-import { setActive, tabTitle, type PressureTab, type Project } from "../state/project.ts";
+import {
+  setActive,
+  tabTitle,
+  tabsOf,
+  type PressureTab,
+  type Process,
+  type Project,
+} from "../state/project.ts";
+import { processName } from "../tabs/TabBar.tsx";
 import type { SimulateResult } from "../worker/compute.ts";
 import { simulateAsync } from "../worker/client.ts";
 
@@ -19,10 +27,14 @@ const SHAPES: MarkerShape[] = ["circle", "square", "triangle", "diamond"];
 
 interface Row {
   tab: PressureTab;
+  proc: Process;
   sim: SimulateResult | null;
 }
 
-function useSummary(tabs: PressureTab[]): { rows: Row[]; errors: string[] } {
+function useSummary(
+  tabs: PressureTab[],
+  procOf: (t: PressureTab) => Process,
+): { rows: Row[]; errors: string[] } {
   const [sims, setSims] = useState<Record<string, SimulateResult>>({});
   const [computedTabs, setComputedTabs] = useState<PressureTab[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
@@ -56,28 +68,100 @@ function useSummary(tabs: PressureTab[]): { rows: Row[]; errors: string[] } {
     };
   }, [tabs]);
   return {
-    rows: tabs.map((tab) => ({ tab, sim: computedTabs === tabs ? (sims[tab.id] ?? null) : null })),
+    rows: tabs.map((tab) => ({
+      tab,
+      proc: procOf(tab),
+      sim: computedTabs === tabs ? (sims[tab.id] ?? null) : null,
+    })),
     errors: computedTabs === tabs ? errors : [],
   };
 }
 
-/** Marker + connecting line for a quantity vs pressure. */
-function trend(label: string, x: number[], y: number[], i: number, yErr?: number[]): Series[] {
-  const color = CATEGORICAL[i % CATEGORICAL.length];
-  return [
-    { x, y, kind: "line", color, dash: "2 1.5" },
-    { x, y, kind: "marker", color, label, marker: SHAPES[i % SHAPES.length], filled: true, yErr },
-  ];
-}
-
 export function SummaryView({ project }: { project: Project }) {
   const t = useT();
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
+  const visible = project.processes.filter((pr) => !hidden.has(pr.id));
+  // Rows: process order, then pressure (ascending while loading, descending while unloading).
   const tabs = useMemo(
-    () => [...project.tabs].sort((a, b) => a.pressure - b.pressure),
-    [project.tabs],
+    () =>
+      visible.flatMap((pr) =>
+        tabsOf(project, pr.id).sort(
+          (a, b) => (pr.kind === "unload" ? -1 : 1) * (a.pressure - b.pressure),
+        ),
+      ),
+    // `visible` is derived from these two.
+    [project, hidden],
   );
-  const { rows, errors } = useSummary(tabs);
-  const P = rows.map((r) => r.tab.pressure);
+  const procById = new Map(project.processes.map((pr) => [pr.id, pr]));
+  const { rows, errors } = useSummary(tabs, (tab) => procById.get(tab.processId)!);
+  const multi = new Set(rows.map((r) => r.proc.id)).size > 1;
+  const procIndex = (pr: Process) => project.processes.indexOf(pr);
+  const procColor = (pr: Process) => CATEGORICAL[procIndex(pr) % CATEGORICAL.length];
+
+  /**
+   * A quantity vs pressure. With one process, colour = quantity. With several,
+   * colour = process (filled loading, open unloading), shape = quantity, and
+   * the legend lists the quantities in ink plus one entry per process.
+   */
+  const trend = (label: string, y: number[], i: number, yErr?: number[]): Series[] => {
+    const shape = SHAPES[i % SHAPES.length];
+    if (!multi) {
+      const color = CATEGORICAL[i % CATEGORICAL.length];
+      const x = rows.map((r) => r.tab.pressure);
+      return [
+        { x, y, kind: "line", color, dash: "2 1.5" },
+        { x, y, kind: "marker", color, label, marker: shape, filled: true, yErr },
+      ];
+    }
+    const out: Series[] = [
+      {
+        x: [],
+        y: [],
+        kind: "marker",
+        color: "var(--plot-ink)",
+        label,
+        marker: shape,
+        filled: true,
+      },
+    ];
+    for (const pr of visible) {
+      const idx = rows.flatMap((r, k) => (r.proc === pr ? [k] : []));
+      if (!idx.length) continue;
+      const x = idx.map((k) => rows[k].tab.pressure);
+      const yy = idx.map((k) => y[k]);
+      const color = procColor(pr);
+      out.push(
+        { x, y: yy, kind: "line", color, dash: pr.kind === "unload" ? "1 1.5" : "3 1.5" },
+        {
+          x,
+          y: yy,
+          kind: "marker",
+          color,
+          marker: shape,
+          filled: pr.kind === "load",
+          yErr: yErr && idx.map((k) => yErr[k]),
+        },
+      );
+    }
+    return out;
+  };
+  /** Legend entries for the processes (several processes only). */
+  const withProcesses = (series: Series[]): Series[] =>
+    multi
+      ? [
+          ...series,
+          ...visible
+            .filter((pr) => rows.some((r) => r.proc === pr))
+            .map((pr): Series => ({
+              x: [],
+              y: [],
+              kind: "line",
+              color: procColor(pr),
+              dash: pr.kind === "unload" ? "1 1.5" : "3 1.5",
+              label: processName(pr, t),
+            })),
+        ]
+      : series;
   const v = (k: ParamKey) => rows.map((r) => r.tab.specs[k].value);
   const err = (k: ParamKey) => rows.map((r) => r.tab.result?.stdErr[k] ?? NaN);
   const m = (f: (s: SimulateResult) => number) => rows.map((r) => (r.sim ? f(r.sim) : NaN));
@@ -85,63 +169,57 @@ export function SummaryView({ project }: { project: Project }) {
   const pAxis = { label: "$P$", unit: "MPa", pad: 0.06 };
 
   // Microscopic (fitted voxel) conductivities.
-  const sigma = [
-    ...trend("$σ$_{bulk}", P, toMs(v("sigmaBulk")), 0, toMs(err("sigmaBulk"))),
-    ...trend("$σ$_{GB}", P, toMs(v("sigmaGb")), 1, toMs(err("sigmaGb"))),
-  ];
+  const sigma = withProcesses([
+    ...trend("$σ$_{bulk}", toMs(v("sigmaBulk")), 0, toMs(err("sigmaBulk"))),
+    ...trend("$σ$_{GB}", toMs(v("sigmaGb")), 1, toMs(err("sigmaGb"))),
+  ]);
   // Apparent (macroscopic) conductivities L / (R A) of the whole sample.
-  const sigmaApp = [
-    ...trend("$σ$_{total}", P, toMs(m((s) => s.metrics.sigmaTotal)), 2),
-    ...trend("$σ$_{bulk}", P, toMs(m((s) => s.metrics.sigmaBulkApparent)), 0),
-    ...trend("$σ$_{GB}", P, toMs(m((s) => s.metrics.sigmaGbApparent)), 3),
-  ];
-  const eps = [
-    ...trend("$ε$_{r,bulk}", P, v("epsBulk"), 0, err("epsBulk")),
-    ...trend("$ε$_{r,GB}", P, v("epsGb"), 1, err("epsGb")),
-  ];
-  const res = [
+  const sigmaApp = withProcesses([
+    ...trend("$σ$_{total}", toMs(m((s) => s.metrics.sigmaTotal)), 2),
+    ...trend("$σ$_{bulk}", toMs(m((s) => s.metrics.sigmaBulkApparent)), 0),
+    ...trend("$σ$_{GB}", toMs(m((s) => s.metrics.sigmaGbApparent)), 3),
+  ]);
+  const eps = withProcesses([
+    ...trend("$ε$_{r,bulk}", v("epsBulk"), 0, err("epsBulk")),
+    ...trend("$ε$_{r,GB}", v("epsGb"), 1, err("epsGb")),
+  ]);
+  const res = withProcesses([
     ...trend(
       "$R$_{total}",
-      P,
       m((s) => s.metrics.rTotal),
       2,
     ),
     ...trend(
       "$R$_{bulk}",
-      P,
       m((s) => s.metrics.rBulk),
       0,
     ),
     ...trend(
       "$R$_{GB}",
-      P,
       m((s) => s.metrics.rGb),
       1,
     ),
-  ];
-  const cap = [
+  ]);
+  const cap = withProcesses([
     ...trend(
       "$C$_{geo}",
-      P,
       m((s) => s.metrics.cGeo),
       0,
     ),
-    ...trend("$Q$_{el}", P, v("cpeQ"), 3, err("cpeQ")),
-  ];
-  const frac = [
+    ...trend("$Q$_{el}", v("cpeQ"), 3, err("cpeQ")),
+  ]);
+  const frac = withProcesses([
     ...trend(
       t("model.void"),
-      P,
       m((s) => s.metrics.voidFraction * 100),
       0,
     ),
     ...trend(
       t("model.gb"),
-      P,
       m((s) => s.metrics.gbFraction * 100),
       1,
     ),
-  ];
+  ]);
 
   const [nyqView, setNyqView] = useNyquistView();
   // Arc view spans the largest arc among the pressures.
@@ -156,7 +234,7 @@ export function SummaryView({ project }: { project: Project }) {
   const drt: Series[] = [];
   rows.forEach((r, i) => {
     const color = sequential(i, rows.length);
-    const name = tabTitle(r.tab);
+    const name = multi ? `${processName(r.proc, t)} · ${tabTitle(r.tab)}` : tabTitle(r.tab);
     if (r.tab.data)
       nyq.push({
         x: r.tab.data.re,
@@ -180,6 +258,11 @@ export function SummaryView({ project }: { project: Project }) {
   });
 
   const columns: { head: string; get: (r: Row) => string; csv: (r: Row) => string }[] = [
+    {
+      head: t("summary.process"),
+      get: (r) => processName(r.proc, t),
+      csv: (r) => processName(r.proc, t),
+    },
     { head: "P (MPa)", get: (r) => String(r.tab.pressure), csv: (r) => String(r.tab.pressure) },
     { head: t("tab.label"), get: (r) => tabTitle(r.tab), csv: (r) => tabTitle(r.tab) },
     ...(["sigmaBulk", "sigmaGb", "epsBulk", "epsGb", "rs", "cpeQ", "cpeN"] as ParamKey[]).map(
@@ -257,6 +340,29 @@ export function SummaryView({ project }: { project: Project }) {
           </button>
         </h2>
         <p className="hint small muted">{t("summary.hint")}</p>
+        {project.processes.length > 1 && (
+          <div className="form-row process-filter" role="group" aria-label={t("summary.processes")}>
+            <span className="small muted">{t("summary.processes")}:</span>
+            {project.processes.map((pr) => (
+              <label key={pr.id} className="inline chip" style={{ borderColor: procColor(pr) }}>
+                <input
+                  type="checkbox"
+                  checked={!hidden.has(pr.id)}
+                  onChange={(e) => {
+                    const next = new Set(hidden);
+                    if (e.target.checked) next.delete(pr.id);
+                    else next.add(pr.id);
+                    // Keep at least one process visible.
+                    if (next.size < project.processes.length) setHidden(next);
+                  }}
+                />
+                <span style={{ color: procColor(pr) }}>{pr.kind === "load" ? "▲" : "▼"}</span>
+                {processName(pr, t)}
+              </label>
+            ))}
+            <span className="small muted">{t("summary.legendHint")}</span>
+          </div>
+        )}
         {errors.map((error, i) => (
           <p key={i} className="error small" role="alert">
             {error}
