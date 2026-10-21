@@ -8,6 +8,7 @@ import {
 } from "@eis/core";
 import {
   TaskCache,
+  STRUCTURE_CACHE_LIMIT,
   runTask,
   withSeries,
   type DrtTask,
@@ -104,7 +105,13 @@ class Pool {
     let msg: Task = t;
     if (t.type !== "drt" && t.structure) {
       if (slot.keys.has(t.key)) msg = { ...t, structure: undefined };
-      else slot.keys.add(t.key);
+      else {
+        slot.keys.add(t.key);
+        // Match the worker's FIFO eviction; an old structure must be resent
+        // when revisiting a tab after many edits or pressure simulations.
+        if (slot.keys.size > STRUCTURE_CACHE_LIMIT)
+          slot.keys.delete(slot.keys.values().next().value!);
+      }
     }
     slot.busy = job;
     slot.worker.postMessage({ id: 0, task: msg });
