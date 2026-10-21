@@ -11,7 +11,6 @@ import {
   STRUCTURE_CACHE_LIMIT,
   runTask,
   withSeries,
-  type DrtTask,
   type ExtrasOut,
   type ExtrasTask,
   type FitDone,
@@ -221,18 +220,23 @@ export async function simulateAsync(req: Omit<SimulateRequest, "type">): Promise
   );
   // Compute the sample directly: subtracting a huge CPE from the model total
   // would lose small sample features to cancellation.
-  const [sample] = await spectra(req.structure, [req.params], req.freq, group, true);
-  const model = withSeries(req.params, req.freq, sample);
-  const source = drtMode === "sample" ? { freq: req.freq, ...sample } : model;
-  const drtModel = p.run<DrtResult>(
-    { type: "drt", freq: source.freq, re: source.re, im: source.im, lambda: req.lambda } as DrtTask,
-    group,
+  const modelTask = spectra(req.structure, [req.params], req.freq, group, true).then(
+    async ([sample]) => {
+      const model = withSeries(req.params, req.freq, sample);
+      const source = drtMode === "sample" ? { freq: req.freq, ...sample } : model;
+      const drt = await p.run<DrtResult>(
+        { type: "drt", freq: source.freq, re: source.re, im: source.im, lambda: req.lambda },
+        group,
+      );
+      return { model, drt };
+    },
   );
-  const [x, d] = await Promise.all([extras, drtModel]);
+  // Observe both branches immediately, including errors before the spectra finish.
+  const [x, { model, drt }] = await Promise.all([extras, modelTask]);
   return {
     drtMode,
     model,
-    drtModel: d,
+    drtModel: drt,
     drtMeasured: x.drtMeasured,
     metrics: x.metrics,
     current: x.current,

@@ -32,8 +32,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-test("revisiting a structure after worker cache eviction resends it", async () => {
-  const { simulateAsync } = await import("./client.ts");
+function request() {
   const params = toModelParams(
     {
       sigmaBulk: 0.05,
@@ -51,7 +50,7 @@ test("revisiting a structure after worker cache eviction resends it", async () =
     },
     { cellsPerParticle: 1, autoGb: true, useCpe: true },
   );
-  const request = {
+  return {
     structure: filled(2, 2),
     params,
     freq: [1, 10, 100, 1000, 10000],
@@ -59,7 +58,22 @@ test("revisiting a structure after worker cache eviction resends it", async () =
     lambda: 1e-3,
     currentAt: null,
   };
-  await simulateAsync(request);
-  for (let i = 0; i < 17; i++) await simulateAsync({ ...request, structure: filled(2, 2) });
-  expect(await simulateAsync(request)).toEqual(runSimulate({ type: "simulate", ...request }));
+}
+
+test("revisiting a structure after worker cache eviction resends it", async () => {
+  const { simulateAsync } = await import("./client.ts");
+  const req = request();
+  await simulateAsync(req);
+  for (let i = 0; i < 17; i++) await simulateAsync({ ...req, structure: filled(2, 2) });
+  expect(await simulateAsync(req)).toEqual(runSimulate({ type: "simulate", ...req }));
+});
+
+test("parallel task errors reject without an unhandled extras rejection", async () => {
+  const { simulateAsync } = await import("./client.ts");
+  const req = request();
+  req.params.endCorrection = true;
+  req.params.autoGb = false;
+  await expect(simulateAsync(req)).rejects.toThrow("Invalid representative end correction");
+  // Let every in-flight worker task settle; Vitest reports unhandled errors.
+  await new Promise((resolve) => setTimeout(resolve, 30));
 });
