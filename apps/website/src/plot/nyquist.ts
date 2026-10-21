@@ -2,14 +2,24 @@ import { niceRange } from "./ticks.ts";
 
 export type NyquistView = "full" | "arc";
 
-/** Prefer the model's Rs + Rtotal; estimate from data only if unavailable. */
+/**
+ * Arc-view endpoint: the model's Rs + Rtotal and the measured arc end,
+ * whichever is larger, so neither the model nor the measurement is cut off
+ * (before a fit the two can differ a lot). Either one alone is used when the
+ * other is unavailable.
+ */
 export function selectArcEnd(
   modelEnd: number | null | undefined,
   data?: { freq: ArrayLike<number>; re: ArrayLike<number>; im: ArrayLike<number> } | null,
 ): number | null {
-  if (modelEnd !== null && modelEnd !== undefined && Number.isFinite(modelEnd) && modelEnd > 0)
-    return modelEnd;
-  return data ? arcEndFromData(data.freq, data.re, data.im) : null;
+  const model =
+    modelEnd !== null && modelEnd !== undefined && Number.isFinite(modelEnd) && modelEnd > 0
+      ? modelEnd
+      : null;
+  const measured = data ? arcEndFromData(data.freq, data.re, data.im) : null;
+  if (model === null) return measured;
+  if (measured === null) return model;
+  return Math.max(model, measured);
 }
 
 /**

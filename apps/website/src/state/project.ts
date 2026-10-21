@@ -2,7 +2,10 @@ import {
   PARAM_KEYS,
   PRESETS,
   decodeCells,
+  decodeEdges,
+  edgeStringLength,
   encodeCells,
+  encodeEdges,
   findPreset,
   generateGrains,
   type FitResult,
@@ -172,14 +175,20 @@ export function tabTitle(tab: PressureTab): string {
 // ---------- Serialisation ----------
 
 interface SerialTab extends Omit<PressureTab, "structure" | "fit"> {
-  structure: { nx: number; ny: number; cells: string };
+  /** `edges`: "0"/"1" per voxel face (h faces then v faces); absent in older files. */
+  structure: { nx: number; ny: number; cells: string; edges?: string };
   fit: Omit<FitSettingsUi, "fMax"> & { fMax: number | null };
 }
 
 export function serialize(p: Project, withImages = true): string {
   const tabs: SerialTab[] = p.tabs.map((t) => ({
     ...t,
-    structure: { nx: t.structure.nx, ny: t.structure.ny, cells: encodeCells(t.structure.cells) },
+    structure: {
+      nx: t.structure.nx,
+      ny: t.structure.ny,
+      cells: encodeCells(t.structure.cells),
+      ...(t.structure.edges ? { edges: encodeEdges(t.structure.edges) } : {}),
+    },
     fit: { ...t.fit, fMax: Number.isFinite(t.fit.fMax) ? t.fit.fMax : null },
     underlay: withImages ? t.underlay : null,
   }));
@@ -260,6 +269,10 @@ export function deserialize(text: string): Project {
       ny > 96 ||
       typeof t.structure?.cells !== "string" ||
       t.structure.cells.length !== nx * ny ||
+      (t.structure.edges !== undefined &&
+        (typeof t.structure.edges !== "string" ||
+          t.structure.edges.length !== edgeStringLength(nx, ny) ||
+          /[^01]/.test(t.structure.edges))) ||
       /[^012]/.test(t.structure.cells)
     )
       throw new Error("Invalid grid dimensions or cells");
@@ -270,7 +283,14 @@ export function deserialize(text: string): Project {
       ...t,
       processId: raw.version === 2 ? t.processId : processes[0].id,
       id: t.id || newId(),
-      structure: { nx, ny, cells: decodeCells(t.structure?.cells ?? "", nx * ny) },
+      structure: {
+        nx,
+        ny,
+        cells: decodeCells(t.structure?.cells ?? "", nx * ny),
+        ...(t.structure.edges !== undefined
+          ? { edges: decodeEdges(t.structure.edges, nx, ny) }
+          : {}),
+      },
       specs,
       fit: { ...base.fit, ...t.fit, fMax: t.fit?.fMax ?? Infinity },
     };

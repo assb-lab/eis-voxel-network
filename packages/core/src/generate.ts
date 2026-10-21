@@ -1,3 +1,4 @@
+import { copyEdges, emptyEdges, hIndex, vIndex } from "./edges.ts";
 import { BULK, GB, VOID, type Structure } from "./model.ts";
 
 /** Small deterministic PRNG (mulberry32) so generated structures are reproducible. */
@@ -21,8 +22,13 @@ export interface GrainOptions {
   ny: number;
   /** Bulk cells per grain edge. */
   grain: number;
-  /** Draw one-voxel GB lines between grains. */
+  /** Separate grains by grain boundaries. */
   gbLines: boolean;
+  /**
+   * "edges" (default): boundaries on the voxel faces between grains, as in
+   * Eckhardt et al.; "cells": legacy one-voxel-wide GB lines.
+   */
+  gbMode?: "edges" | "cells";
   /** Target void fraction of the entire drawn grid [0, 1). */
   voidFraction: number;
   /** Void clusters are grown from seeds; larger values give larger pores. */
@@ -37,16 +43,30 @@ export interface GrainOptions {
 export function generateGrains(o: GrainOptions): Structure {
   const { nx, ny } = o;
   const cells = new Uint8Array(nx * ny).fill(BULK);
-  const period = o.grain + (o.gbLines ? 1 : 0);
-  if (o.gbLines && o.grain > 0) {
+  const g = Math.max(1, o.grain);
+  if (o.gbLines && o.gbMode === "cells") {
+    const period = g + 1;
     for (let y = 0; y < ny; y++)
-      for (let x = 0; x < nx; x++)
-        if (x % period === o.grain || y % period === o.grain) cells[y * nx + x] = GB;
+      for (let x = 0; x < nx; x++) if (x % period === g || y % period === g) cells[y * nx + x] = GB;
+    return {
+      nx,
+      ny,
+      cells: addVoids({ nx, ny, cells }, o.voidFraction, o.voidCluster, o.seed).cells,
+    };
+  }
+  const edges = emptyEdges(nx, ny);
+  if (o.gbLines) {
+    for (let y = 0; y < ny; y++)
+      for (let x = 0; x < nx; x++) {
+        if (x < nx - 1 && (x + 1) % g === 0) edges.h[hIndex(nx, x, y)] = 1;
+        if (y < ny - 1 && (y + 1) % g === 0) edges.v[vIndex(nx, x, y)] = 1;
+      }
   }
   return {
     nx,
     ny,
     cells: addVoids({ nx, ny, cells }, o.voidFraction, o.voidCluster, o.seed).cells,
+    edges,
   };
 }
 
@@ -75,7 +95,7 @@ export function addVoids(s: Structure, fraction: number, cluster: number, seed: 
       y = Math.min(ny - 1, Math.max(0, y + (dir === 2 ? 1 : dir === 3 ? -1 : 0)));
     }
   }
-  return { nx, ny, cells };
+  return { nx, ny, cells, edges: s.edges && copyEdges(s.edges) };
 }
 
 /** Resize a structure, keeping the overlapping region and filling new cells with bulk. */
@@ -83,7 +103,14 @@ export function resize(s: Structure, nx: number, ny: number): Structure {
   const cells = new Uint8Array(nx * ny).fill(BULK);
   for (let y = 0; y < Math.min(ny, s.ny); y++)
     for (let x = 0; x < Math.min(nx, s.nx); x++) cells[y * nx + x] = s.cells[y * s.nx + x];
-  return { nx, ny, cells };
+  if (!s.edges) return { nx, ny, cells };
+  const edges = emptyEdges(nx, ny);
+  for (let y = 0; y < Math.min(ny, s.ny); y++)
+    for (let x = 0; x < Math.min(nx, s.nx); x++) {
+      if (x < Math.min(nx, s.nx) - 1) edges.h[hIndex(nx, x, y)] = s.edges.h[hIndex(s.nx, x, y)];
+      if (y < Math.min(ny, s.ny) - 1) edges.v[vIndex(nx, x, y)] = s.edges.v[vIndex(s.nx, x, y)];
+    }
+  return { nx, ny, cells, edges };
 }
 
 /** Compact string encoding ("0", "1", "2" per cell) for persistence. */

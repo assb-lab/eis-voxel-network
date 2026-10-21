@@ -10,8 +10,9 @@
   - 上段は過程（1st 加圧 / 1st 除圧 / 2nd 加圧 …）、下段はその過程の圧力タブ
   - 各タブで構造・パラメータ・測定データ・フィット結果を管理
   - **Σ サマリー** で全過程を統合し、過程ごとに色分けしてヒステリシスを表示
-- **モデル図とお絵かき**: Bulk / 粒界 / Void をグリッド（点字ブロック風タイル）に描画
+- **モデル図とお絵かき**: Bulk / Void をグリッド（点字ブロック風タイル）に描き、粒界は論文と同じく **voxel 間の境界** に描く
   - ペン・矩形・塗りつぶし、Undo/Redo
+  - 粒界はグリッド線に沿ってドラッグ、または矩形で粒子の輪郭（全境界も可）を選択。粒界消去も同様
   - 自動生成（正方形粒子 + 粒界ライン + 空孔）、電流密度マップ
 - **下敷き画像**: jpg / png / svg / tiff（[UTIF.js](https://github.com/photopea/UTIF.js)）
   - 不透明度スライダー、前面 / 背面
@@ -34,15 +35,16 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 - 断面を辺長 **d** の正方形 voxel に分割し、各 voxel 中心にノードを置く。粒子は k×k voxel の正方形（`d = Dp / k`）
 - 隣接ノード間の枝 = 2 つの半 voxel 素子の直列（+ 必要なら粒界）。各素子は `R = L/(σa)`, `C = ε₀εᵣa/L`
 
-| 素子                         | 長さ L | 断面積 a | 種類                 |
-| ---------------------------- | ------ | -------- | -------------------- |
-| Bulk 半 voxel                | d/2    | d²       | R‖C (σ_bulk, ε_bulk) |
-| 粒界 voxel（層を横切る）     | δ/2    | d²       | R‖C (σ_GB, ε_GB)     |
-| 粒界 voxel（層に沿う）       | d/2    | δ·d      | R‖C (σ_GB, ε_GB)     |
-| Void 半 voxel                | d/2    | d²       | C (ε_void)           |
-| k×k 粒子間の自動粒界（任意） | δ      | d²       | R‖C (σ_GB, ε_GB)     |
+| 素子                                            | 長さ L | 断面積 a | 種類                 |
+| ----------------------------------------------- | ------ | -------- | -------------------- |
+| Bulk 半 voxel                                   | d/2    | d²       | R‖C (σ_bulk, ε_bulk) |
+| Void 半 voxel                                   | d/2    | d²       | C (ε_void)           |
+| 粒界（voxel 境界、または k×k 粒子間の自動粒界） | δ      | d²       | R‖C (σ_GB, ε_GB)     |
+| 旧形式の粒界 voxel（層を横切る）                | δ/2    | d²       | R‖C (σ_GB, ε_GB)     |
+| 旧形式の粒界 voxel（層に沿う）                  | d/2    | δ·d      | R‖C (σ_GB, ε_GB)     |
 
-- 粒界 voxel は描画上 1 セル幅ですが、物理的には **厚み δ の層** として扱います（横切る/沿うは近傍から自動判定）
+- 粒界は Eckhardt et al. (2021) Fig. 1c/d と同じく **voxel 間の境界** に置きます。両側が Bulk の境界では、2 つの半 voxel 素子の間に厚み δ の粒界素子が直列に入ります（Void に接する境界には入りません）。粒界に沿う方向の伝導は無視します
+- 旧形式（1 セル幅の粒界 voxel）も読み込んで計算できます。エディタの「境界に変換」で、1 本の粒界ラインを 1 枚の境界に変換します
 - 電極側の void は容量的に振る舞い、低周波でコンストリクション（電流集中）が現れます
 - 描画したグリッドを代表体積とみなし、`Z = Z_grid · (L / H_eff) · (W_eff · d) / A` で試料寸法にスケール（奥行きは d）
 - 全インピーダンス `Z = R_s + Z_sample + 1/(Q (jω)^n)`（ブロッキング電極 CPE は任意）
@@ -64,7 +66,7 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 ### ナイキストの円弧表示
 
-モデルの `R_s + R_total` を優先し、その 1.15 倍をきりのよい目盛りに切り上げて、縦横比 1:1 のまま拡大します。モデルの DC 終端を求められない場合は、最低周波数側から −Z″ が減少し続ける区間（電極のテール）を辿り、極小点から終端を推定します。テールしか測定されておらず、モデルからもデータからも終端を判定できない場合は、円弧切替を無効にして全体を表示します。全体 / 円弧を切り替えるとドラッグズームは解除されます。
+円弧の終端は、モデルの `R_s + R_total` と測定データから推定した終端の大きい方とします。測定データの終端は、最低周波数側から −Z″ が減少し続ける区間（電極のテール）を辿り、その極小点から推定します。終端の 1.15 倍をきりのよい目盛りに切り上げ、縦横比 1:1 のまま拡大します（フィット前にモデルと測定の円弧がずれていても、どちらも切れません）。片方しか求められない場合はその値を使います。テールしか測定されておらず、モデルからもデータからも終端を判定できない場合は、円弧切替を無効にして全体を表示します。全体 / 円弧を切り替えるとドラッグズームは解除されます。
 
 ## 使い方
 
@@ -104,7 +106,7 @@ freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm
       "id": "t…",
       "processId": "p…",
       "pressure": 100,
-      "structure": { "nx": 24, "ny": 24, "cells": "0120…" },
+      "structure": { "nx": 24, "ny": 24, "cells": "0200…", "edges": "0010…" },
       "specs": {},
       "data": {},
       "result": {},
@@ -126,7 +128,8 @@ freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm
 }
 ```
 
-- `cells` は 1 セル 1 文字（`0` = Bulk、`1` = 粒界、`2` = Void、上の行から）
+- `cells` は 1 セル 1 文字（`0` = Bulk、`1` = 旧形式の粒界、`2` = Void、上の行から）
+- `edges` は voxel 境界ごとに 1 文字（`1` = 粒界）。横に並ぶ境界 (nx−1)·ny 本（行ごと）、続けて縦に並ぶ境界 nx·(ny−1) 本
 - パラメータは SI 単位で保存
 - v1（過程なし）のファイルは読込時に「1st 加圧」1 つへ自動移行します
 
@@ -154,9 +157,9 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 **Model.**
 
 - The sample (area A, thickness L) sits between two parallel-plate electrodes.
-- Its cross-section is a grid of square voxels (bulk, grain boundary or void) with one node per voxel.
+- Its cross-section is a grid of square voxels (bulk or void) with one node per voxel.
 - Neighbouring nodes are joined by half-voxel R‖C elements, `R = L/(σa)`, `C = ε₀εᵣa/L`; voids are capacitors only.
-- GB voxels are δ-thick layers drawn one voxel wide.
+- As in Eckhardt et al. (2021), grain boundaries sit on the faces between voxels: a boundary face between two bulk voxels adds a δ-thick R‖C element. Draw them by dragging along the grid lines or by outlining grains with a rectangle.
 - The grid is scaled to the sample as a representative volume.
 - A series resistance and an optional blocking-electrode CPE complete the circuit.
 

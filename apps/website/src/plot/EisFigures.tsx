@@ -111,7 +111,7 @@ export function EisFigures({ data, name }: { data: EisFigureData; name: string }
   }
 
   const [nyqView, setNyqView] = useNyquistView();
-  // Arc view follows the model; measured data are a fallback when no DC endpoint is available.
+  // Arc view spans the model (Rs + R_total) and the measured arcs, whichever ends later.
   const arc = arcWindow(selectArcEnd(data.metrics && (data.rs ?? 0) + data.metrics.rTotal, meas));
   const nyqWindow = nyqView === "arc" && arc ? arc : null;
 

@@ -1,13 +1,37 @@
-import { BULK, GB, VOID, countCells, generateGrains, resize, type Structure } from "@eis/core";
+import {
+  BULK,
+  GB,
+  VOID,
+  convertGbCells,
+  copyEdges,
+  countCells,
+  edgesOf,
+  emptyEdges,
+  fillRectEdges,
+  generateGrains,
+  hIndex,
+  outlineRect,
+  resize,
+  vIndex,
+  type Structure,
+} from "@eis/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/index.ts";
 import { useThemePref } from "../lib/theme.ts";
 import { downloadBlob, downloadText } from "../plot/export.ts";
-import { drawModel, geometry, hitCell, themePalette } from "./draw.ts";
+import { drawModel, geometry, hitCell, themePalette, toGrid } from "./draw.ts";
 import { IMAGE_ACCEPT, cellLuminance, loadImage, loadImageFile, traceStructure } from "./image.ts";
 import { ImageAdjust } from "./ImageAdjust.tsx";
 import { modelSvg } from "./modelSvg.ts";
-import { fillRect, floodFill, lineCells, paintBrush } from "./tools.ts";
+import {
+  facesAlong,
+  fillRect,
+  floodFill,
+  lineCells,
+  nearestFace,
+  paintBrush,
+  type Face,
+} from "./tools.ts";
 import { IDENTITY, type ImageTransform } from "./transform.ts";
 
 export interface Underlay {
@@ -33,7 +57,40 @@ export interface ModelEditorProps {
 }
 
 type Tool = "pen" | "rect" | "fill";
-const TYPES = [BULK, GB, VOID] as const;
+/** Pseudo materials that draw / erase grain boundaries on voxel faces. */
+const GB_ADD = 10;
+const GB_ERASE = 11;
+const TYPES = [BULK, VOID, GB_ADD, GB_ERASE] as const;
+const isBoundaryPaint = (p: number) => p === GB_ADD || p === GB_ERASE;
+
+/** Grain-boundary coverage of bulk–bulk faces, matching the active network. */
+function boundaryStats(
+  s: Structure,
+  autoGb: boolean,
+  cellsPerParticle: number,
+): { gb: number; faces: number } {
+  const e = edgesOf(s);
+  const k = Math.max(1, Math.round(cellsPerParticle));
+  let gb = 0;
+  let faces = 0;
+  for (let y = 0; y < s.ny; y++)
+    for (let x = 0; x < s.nx; x++) {
+      if (s.cells[y * s.nx + x] !== BULK) continue;
+      if (x + 1 < s.nx && s.cells[y * s.nx + x + 1] === BULK) {
+        faces++;
+        gb += e.h[hIndex(s.nx, x, y)] || (autoGb && (x + 1) % k === 0) ? 1 : 0;
+      }
+      if (y + 1 < s.ny && s.cells[(y + 1) * s.nx + x] === BULK) {
+        faces++;
+        gb += e.v[vIndex(s.nx, x, y)] || (autoGb && (y + 1) % k === 0) ? 1 : 0;
+      }
+    }
+  return { gb, faces };
+}
+
+function snapshot(s: Structure): Structure {
+  return { nx: s.nx, ny: s.ny, cells: Uint8Array.from(s.cells), edges: copyEdges(edgesOf(s)) };
+}
 const MAX_GRID = 96;
 
 function useDarkSignal(): number {
@@ -60,6 +117,9 @@ export function ModelEditor(props: ModelEditorProps) {
   const [brush, setBrush] = useState(1);
   const [hover, setHover] = useState<{ x: number; y: number } | null>(null);
   const [rect, setRect] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null);
+  const [hoverFace, setHoverFace] = useState<Face | null>(null);
+  /** Boundary rectangle: outline only (one grain) or every face inside. */
+  const [rectFaces, setRectFaces] = useState<"outline" | "all">("outline");
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [showGen, setShowGen] = useState(false);
   const [showTrace, setShowTrace] = useState(false);
@@ -76,10 +136,11 @@ export function ModelEditor(props: ModelEditorProps) {
   const themeSignal = useDarkSignal();
 
   // Working copy while dragging; committed on pointer up.
-  const work = useRef<Uint8Array | null>(null);
+  const work = useRef<Structure | null>(null);
   const last = useRef<{ x: number; y: number } | null>(null);
-  const past = useRef<Uint8Array[]>([]);
-  const future = useRef<Uint8Array[]>([]);
+  const lastPt = useRef<{ u: number; v: number } | null>(null);
+  const past = useRef<Structure[]>([]);
+  const future = useRef<Structure[]>([]);
   const [, bump] = useState(0);
 
   useLayoutEffect(() => {
@@ -128,7 +189,7 @@ export function ModelEditor(props: ModelEditorProps) {
     c.style.height = `${geo.height}px`;
     const ctx = c.getContext("2d")!;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const s = work.current ? { ...structure, cells: work.current } : structure;
+    const s = work.current ?? structure;
     drawModel(ctx, s, geo, {
       palette: themePalette(),
       autoGb: props.autoGb,
@@ -138,7 +199,9 @@ export function ModelEditor(props: ModelEditorProps) {
       imageInFront: underlay?.front ?? true,
       imageTransform: underlay?.transform,
       current: props.current,
-      hover: hover ? { ...hover, size: tool === "pen" ? brush : 1 } : null,
+      hover:
+        hover && !isBoundaryPaint(paint) ? { ...hover, size: tool === "pen" ? brush : 1 } : null,
+      hoverFace: isBoundaryPaint(paint) && tool === "pen" ? hoverFace : null,
       rect,
       labels,
     });
@@ -156,18 +219,26 @@ export function ModelEditor(props: ModelEditorProps) {
     rect,
     tool,
     brush,
+    paint,
+    hoverFace,
     labels,
     themeSignal,
   ]);
 
   useEffect(redraw, [redraw]);
 
+  /** Commit new cells and/or boundaries (missing parts keep their current state). */
   const commit = useCallback(
-    (cells: Uint8Array) => {
-      past.current.push(Uint8Array.from(structure.cells));
+    (next: { cells?: Uint8Array; edges?: Structure["edges"] }) => {
+      past.current.push(snapshot(structure));
       if (past.current.length > 100) past.current.shift();
       future.current = [];
-      onChange({ nx: structure.nx, ny: structure.ny, cells });
+      onChange({
+        nx: structure.nx,
+        ny: structure.ny,
+        cells: next.cells ?? Uint8Array.from(structure.cells),
+        edges: next.edges ?? copyEdges(edgesOf(structure)),
+      });
       bump((v) => v + 1);
     },
     [structure, onChange],
@@ -175,17 +246,17 @@ export function ModelEditor(props: ModelEditorProps) {
 
   const undo = useCallback(() => {
     const prev = past.current.pop();
-    if (!prev || prev.length !== structure.cells.length) return;
-    future.current.push(Uint8Array.from(structure.cells));
-    onChange({ ...structure, cells: prev });
+    if (!prev || prev.nx !== structure.nx || prev.ny !== structure.ny) return;
+    future.current.push(snapshot(structure));
+    onChange(prev);
     bump((v) => v + 1);
   }, [structure, onChange]);
 
   const redo = useCallback(() => {
     const next = future.current.pop();
-    if (!next || next.length !== structure.cells.length) return;
-    past.current.push(Uint8Array.from(structure.cells));
-    onChange({ ...structure, cells: next });
+    if (!next || next.nx !== structure.nx || next.ny !== structure.ny) return;
+    past.current.push(snapshot(structure));
+    onChange(next);
     bump((v) => v + 1);
   }, [structure, onChange]);
 
@@ -203,65 +274,112 @@ export function ModelEditor(props: ModelEditorProps) {
       if (mod) return;
       const k = e.key.toLowerCase();
       if (k === "b") setPaint(BULK);
-      else if (k === "g") setPaint(GB);
-      else if (k === "v") setPaint(VOID);
+      else if (k === "g" || k === "e") {
+        setPaint(k === "g" ? GB_ADD : GB_ERASE);
+        setTool((current) => (current === "fill" ? "pen" : current));
+      } else if (k === "v") setPaint(VOID);
       else if (k === "p") setTool("pen");
       else if (k === "r") setTool("rect");
-      else if (k === "f") setTool("fill");
+      else if (k === "f" && !isBoundaryPaint(paint)) setTool("fill");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [undo, redo]);
+  }, [undo, redo, paint]);
 
   const cellFromEvent = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     return hitCell(geo, structure, e.clientX - r.left, e.clientY - r.top);
   };
 
+  const pointFromEvent = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return toGrid(geo, e.clientX - r.left, e.clientY - r.top);
+  };
+
+  /** Set or clear grain boundaries on the faces along a drag segment. */
+  const paintFaces = (s: Structure, a: { u: number; v: number }, b: { u: number; v: number }) => {
+    const e = s.edges!;
+    const value = paint === GB_ADD ? 1 : 0;
+    for (const f of facesAlong(a, b, s.nx, s.ny)) {
+      if (f.dir === "h") e.h[hIndex(s.nx, f.x, f.y)] = value;
+      else e.v[vIndex(s.nx, f.x, f.y)] = value;
+    }
+  };
+
   const onDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return;
     const c = cellFromEvent(e);
-    if (!c) return;
+    const pt = pointFromEvent(e);
+    const boundary = isBoundaryPaint(paint);
+    if (!c && !(boundary && tool === "pen")) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const cells = Uint8Array.from(structure.cells);
-    if (tool === "fill") {
-      floodFill(cells, structure.nx, structure.ny, c.x, c.y, paint);
-      commit(cells);
+    const draft = snapshot(structure);
+    if (tool === "fill" && !boundary && c) {
+      floodFill(draft.cells, structure.nx, structure.ny, c.x, c.y, paint);
+      commit({ cells: draft.cells });
       return;
     }
-    work.current = cells;
+    work.current = draft;
     if (tool === "pen") {
-      paintBrush(cells, structure.nx, structure.ny, c.x, c.y, brush, paint);
-      last.current = c;
+      if (boundary) {
+        paintFaces(draft, pt, pt);
+        lastPt.current = pt;
+      } else if (c) {
+        paintBrush(draft.cells, structure.nx, structure.ny, c.x, c.y, brush, paint);
+        last.current = c;
+      }
       redraw();
-    } else {
+    } else if (c) {
       setRect({ x0: c.x, y0: c.y, x1: c.x, y1: c.y });
     }
   };
 
   const onMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const c = cellFromEvent(e);
+    const pt = pointFromEvent(e);
     setHover(c);
-    if (!c || !work.current) return;
-    if (tool === "pen" && last.current) {
+    setHoverFace(nearestFace(pt.u, pt.v, structure.nx, structure.ny));
+    if (!work.current) return;
+    if (tool === "pen" && isBoundaryPaint(paint) && lastPt.current) {
+      paintFaces(work.current, lastPt.current, pt);
+      lastPt.current = pt;
+      redraw();
+    } else if (tool === "pen" && last.current && c) {
       for (const [x, y] of lineCells(last.current.x, last.current.y, c.x, c.y))
-        paintBrush(work.current, structure.nx, structure.ny, x, y, brush, paint);
+        paintBrush(work.current.cells, structure.nx, structure.ny, x, y, brush, paint);
       last.current = c;
       redraw();
-    } else if (tool === "rect" && rect) {
+    } else if (tool === "rect" && rect && c) {
       setRect({ ...rect, x1: c.x, y1: c.y });
     }
   };
 
   const onUp = () => {
-    const cells = work.current;
-    if (!cells) return;
-    if (tool === "rect" && rect)
-      fillRect(cells, structure.nx, rect.x0, rect.y0, rect.x1, rect.y1, paint);
+    const draft = work.current;
+    if (!draft) return;
+    if (tool === "rect" && rect) {
+      const { x0, y0, x1, y1 } = rect;
+      if (paint === GB_ADD)
+        draft.edges =
+          rectFaces === "outline"
+            ? outlineRect(draft, x0, y0, x1, y1, 1)
+            : fillRectEdges(draft, x0, y0, x1, y1, 1);
+      else if (paint === GB_ERASE)
+        draft.edges = fillRectEdges(
+          { ...draft, edges: outlineRect(draft, x0, y0, x1, y1, 0) },
+          x0,
+          y0,
+          x1,
+          y1,
+          0,
+        );
+      else fillRect(draft.cells, structure.nx, x0, y0, x1, y1, paint);
+    }
     work.current = null;
     last.current = null;
+    lastPt.current = null;
     setRect(null);
-    commit(cells);
+    commit(draft);
   };
 
   const setSize = (nx: number, ny: number) => {
@@ -275,7 +393,7 @@ export function ModelEditor(props: ModelEditorProps) {
 
   const generate = () => {
     const s = generateGrains({ nx: structure.nx, ny: structure.ny, ...gen });
-    commit(s.cells);
+    commit({ cells: s.cells, edges: s.edges });
   };
 
   const onImage = async (file: File | undefined) => {
@@ -292,14 +410,26 @@ export function ModelEditor(props: ModelEditorProps) {
   const applyTrace = async () => {
     if (!underlay) return;
     const lum = await cellLuminance(underlay.src, structure.nx, structure.ny, underlay.transform);
-    commit(traceStructure(lum, structure.nx, structure.ny, trace).cells);
+    // Mid-brightness cells become grain boundaries on their faces.
+    const traced = convertGbCells(traceStructure(lum, structure.nx, structure.ny, trace));
+    commit({ cells: traced.cells, edges: traced.edges });
   };
 
   const counts = countCells(structure);
+  const faces = boundaryStats(structure, props.autoGb, props.cellsPerParticle);
   const total = structure.nx * structure.ny;
   const pct = (n: number) => `${((100 * n) / total).toFixed(1)}%`;
   const typeLabel = (c: number) =>
-    c === GB ? t("model.gb") : c === VOID ? t("model.void") : t("model.bulk");
+    c === GB_ADD
+      ? t("model.gb")
+      : c === GB_ERASE
+        ? t("model.gbErase")
+        : c === GB
+          ? t("model.gbCell")
+          : c === VOID
+            ? t("model.void")
+            : t("model.bulk");
+  const typeKey = (c: number) => (c === BULK ? "B" : c === VOID ? "V" : c === GB_ADD ? "G" : "E");
 
   const exportFigure = () =>
     downloadText(
@@ -348,10 +478,15 @@ export function ModelEditor(props: ModelEditorProps) {
               key={c}
               type="button"
               aria-pressed={paint === c}
-              onClick={() => setPaint(c)}
-              title={`${typeLabel(c)} (${c === BULK ? "B" : c === GB ? "G" : "V"})`}
+              onClick={() => {
+                setPaint(c);
+                if (isBoundaryPaint(c) && tool === "fill") setTool("pen");
+              }}
+              title={`${typeLabel(c)} (${typeKey(c)})`}
             >
-              <span className={`swatch swatch-${c}`} />
+              <span
+                className={`swatch swatch-${c === GB_ADD ? "edge" : c === GB_ERASE ? "erase" : c}`}
+              />
               {typeLabel(c)}
             </button>
           ))}
@@ -362,6 +497,7 @@ export function ModelEditor(props: ModelEditorProps) {
               key={k}
               type="button"
               aria-pressed={tool === k}
+              disabled={k === "fill" && isBoundaryPaint(paint)}
               onClick={() => setTool(k)}
               title={`${t(`model.tool.${k}`)} (${k[0].toUpperCase()})`}
             >
@@ -369,7 +505,22 @@ export function ModelEditor(props: ModelEditorProps) {
             </button>
           ))}
         </div>
-        {tool === "pen" && (
+        {tool === "rect" && paint === GB_ADD && (
+          <div className="segmented" role="group" aria-label={t("model.rectFaces")}>
+            {(["outline", "all"] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                aria-pressed={rectFaces === m}
+                onClick={() => setRectFaces(m)}
+                title={t(`model.rectFaces.${m}Hint`)}
+              >
+                {t(`model.rectFaces.${m}`)}
+              </button>
+            ))}
+          </div>
+        )}
+        {tool === "pen" && !isBoundaryPaint(paint) && (
           <label className="inline">
             {t("model.brush")}
             <select value={brush} onChange={(e) => setBrush(Number(e.target.value))}>
@@ -413,12 +564,29 @@ export function ModelEditor(props: ModelEditorProps) {
         />
       </div>
 
+      {isBoundaryPaint(paint) && <p className="hint small muted">{t("model.gbDrawHint")}</p>}
+      {counts.gb > 0 && (
+        <div className="subpanel legacy-gb">
+          <span className="small">{t("model.legacyGb", { n: counts.gb })}</span>
+          <button
+            type="button"
+            className="btn small primary"
+            onClick={() => {
+              const c = convertGbCells(structure);
+              commit({ cells: c.cells, edges: c.edges });
+            }}
+          >
+            {t("model.convertGb")}
+          </button>
+        </div>
+      )}
       <div className="editor-stats small">
         <span>
           <span className="swatch swatch-0" /> {t("model.bulk")} {pct(counts.bulk)}
         </span>
-        <span>
-          <span className="swatch swatch-1" /> {t("model.gb")} {pct(counts.gb)}
+        <span title={t("model.gbFacesHint")}>
+          <span className="swatch swatch-edge" /> {t("model.gb")}{" "}
+          {faces.faces ? `${((100 * faces.gb) / faces.faces).toFixed(1)}%` : "—"}
         </span>
         <span>
           <span className="swatch swatch-2" /> {t("model.void")} {pct(counts.void)}
@@ -456,7 +624,12 @@ export function ModelEditor(props: ModelEditorProps) {
         <button
           type="button"
           className="btn small"
-          onClick={() => commit(new Uint8Array(total).fill(BULK))}
+          onClick={() =>
+            commit({
+              cells: new Uint8Array(total).fill(BULK),
+              edges: emptyEdges(structure.nx, structure.ny),
+            })
+          }
         >
           {t("model.clear")}
         </button>

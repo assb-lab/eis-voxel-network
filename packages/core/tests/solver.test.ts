@@ -156,6 +156,7 @@ describe("voxel network solver", () => {
       ny: 20,
       grain: 3,
       gbLines: true,
+      gbMode: "cells",
       voidFraction: 0.1,
       voidCluster: 3,
       seed: 1,

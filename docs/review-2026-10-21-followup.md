@@ -35,3 +35,13 @@ README now states the actual demo sampling (four loading and three unloading mea
 - Browser Summary → process returns to the previously selected 75 MPa tab. Unloading-only figures retain `fill="none"` and dotted connecting lines.
 
 The review covers application behavior and the changed numerical conversion. It does not independently validate literature preset values or the general suitability of the 2D model.
+
+## Additional PR #32 (Issue #31)
+
+PR #32 (`ac50d6ccda353e4cdd09c05d92e76e71698ebf86`) arrived during this review. The `codex/review-gb-edge-fixes` branch targets `feat/31-gb-edges` and incorporates the existing fixes from PR #33, resolving the process-test conflict while keeping both suites.
+
+- **P1: converted legacy intersections open a bulk-only bypass.** In a 7×7 grid with crossed GB-cell lines at row/column 3, the original conversion omits both boundary faces at the intersection because all four neighbours are GB. Continue both lines through the junction. The regression fails on the original conversion; corrected impedance agrees with a manually constructed complete crossing at four frequencies.
+- **P2: keyboard shortcuts can select a disabled fill tool for boundaries.** `F → G/E` leaves the boundary material in fill mode; `G/E → F` can also select it, although the button is disabled. Match material-button behavior by moving fill to pen on G/E and ignoring F for boundary materials. This transition was checked in code; automated browser key injection did not verify keyboard delivery.
+- **P2: editor GB coverage excludes active automatic boundaries.** Include the union of explicit and k×k automatic boundaries between Bulk cells, matching the solver and summary. Component tests compare the displayed value with the computed network, including overlapping boundaries and Void neighbours.
+
+Integration checks: 97 tests pass (36 core, 61 website), check and production build pass. Chrome conversion removes the legacy-cell banner and shows 22.9% explicit coverage (181 / 790 active Bulk faces); toggling automatic boundaries shows 46.1%. Downloaded JSON has 1104 edge flags, no legacy GB cells, and independently reproduces 22.9%. The new keyboard transitions are not claimed as browser-verified.

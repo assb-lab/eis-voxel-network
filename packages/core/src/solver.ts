@@ -1,4 +1,5 @@
 import { ComplexBand } from "./band.ts";
+import { hasBoundary } from "./edges.ts";
 import { BULK, EPS0, GB, VOID, type ModelParams, type Structure, voxelSize } from "./model.ts";
 
 /*
@@ -40,6 +41,9 @@ export interface Network {
   botClass: Int32Array;
   /** classes[c] = element-kind multiplicities (length N_KINDS). */
   classes: Int32Array[];
+  /** Faces between two bulk voxels, and how many of them carry a grain boundary. */
+  solidLinks: number;
+  gbLinks: number;
   /** Effective height / width of the drawn grid in units of d and δ: H = hD·d + hDelta·δ. */
   hD: number;
   hDelta: number;
@@ -94,18 +98,24 @@ export function buildNetwork(
     return id;
   };
 
+  let solidLinks = 0;
+  let gbLinks = 0;
   const la: number[] = [];
   const lb: number[] = [];
   const lc: number[] = [];
   const addLink = (x1: number, y1: number, x2: number, y2: number, vertical: boolean) => {
     const kinds = [halfKind(s, x1, y1, vertical), halfKind(s, x2, y2, vertical)];
+    const solid = cellAt(s, x1, y1) === BULK && cellAt(s, x2, y2) === BULK;
+    if (solid) solidLinks++;
+    // δ-thick boundary on the shared face: drawn on the face, or between k×k particles.
     if (
-      opts.autoGb &&
-      cellAt(s, x1, y1) === BULK &&
-      cellAt(s, x2, y2) === BULK &&
-      (Math.floor(x1 / k) !== Math.floor(x2 / k) || Math.floor(y1 / k) !== Math.floor(y2 / k))
+      solid &&
+      (hasBoundary(s, x1, y1, x2, y2) ||
+        (opts.autoGb &&
+          (Math.floor(x1 / k) !== Math.floor(x2 / k) || Math.floor(y1 / k) !== Math.floor(y2 / k))))
     ) {
       kinds.push(K_GB_IFACE);
+      gbLinks++;
     }
     la.push(index[y1 * nx + x1]);
     lb.push(index[y2 * nx + x2]);
@@ -159,6 +169,8 @@ export function buildNetwork(
     botNode,
     botClass,
     classes,
+    solidLinks,
+    gbLinks,
     hD: hD / nx,
     hDelta: hDelta / nx,
     wD: wD / ny,

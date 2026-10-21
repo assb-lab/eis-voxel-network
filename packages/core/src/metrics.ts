@@ -15,7 +15,10 @@ export interface Macroscopic {
   /** Geometric capacitance ε0 ε_bulk A / L [F]. */
   cGeo: number;
   voidFraction: number;
+  /** Area fraction of legacy GB voxels. */
   gbFraction: number;
+  /** Fraction of bulk–bulk voxel faces that carry a grain boundary. */
+  gbInterfaceFraction: number;
 }
 
 const F_DC = 1e-7;
@@ -41,5 +44,6 @@ export function macroscopic(s: Structure, p: ModelParams): Macroscopic {
     cGeo: (EPS0 * p.epsBulk * p.area) / p.thickness,
     voidFraction: counts.void / n,
     gbFraction: counts.gb / n,
+    gbInterfaceFraction: net.solidLinks ? net.gbLinks / net.solidLinks : 0,
   };
 }

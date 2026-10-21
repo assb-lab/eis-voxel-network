@@ -15,6 +15,16 @@ export interface Structure {
   nx: number;
   ny: number;
   cells: Uint8Array;
+  /**
+   * Grain boundaries on voxel faces (Eckhardt et al. 2021, Fig. 1c/d):
+   * h[y·(nx−1)+x] separates (x, y)|(x+1, y), v[y·nx+x] separates (x, y)|(x, y+1).
+   */
+  edges?: Edges;
+}
+
+export interface Edges {
+  h: Uint8Array;
+  v: Uint8Array;
 }
 
 /** Physical model parameters, all in SI units. */
