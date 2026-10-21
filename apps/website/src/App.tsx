@@ -180,7 +180,7 @@ export function App() {
           </button>
         </div>
       )}
-      <TabBar project={project} showSummary />
+      <TabBar project={project} />
       <main>
         {project.active === SUMMARY ? (
           <SummaryView project={project} />

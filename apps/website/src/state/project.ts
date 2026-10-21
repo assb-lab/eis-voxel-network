@@ -41,8 +41,21 @@ export interface StoredFit extends Omit<FitResult, "values"> {
   at: string;
 }
 
+/** A loading or unloading sweep; pressure tabs belong to exactly one process. */
+export type ProcessKind = "load" | "unload";
+
+export interface Process {
+  id: string;
+  kind: ProcessKind;
+  /** 1 for the first loading / unloading, 2 for the second, … */
+  cycle: number;
+  /** Custom name; empty uses the automatic one (e.g. "1st loading"). */
+  label: string;
+}
+
 export interface PressureTab {
   id: string;
+  processId: string;
   /** Applied stack pressure [MPa]. */
   pressure: number;
   label: string;
@@ -60,11 +73,15 @@ export interface PressureTab {
 }
 
 export interface Project {
-  version: 1;
+  version: 2;
   name: string;
+  processes: Process[];
+  /** All pressure tabs, grouped by process in display order. */
   tabs: PressureTab[];
   /** Active tab id or "summary". */
   active: string;
+  /** Process shown in the pressure tab row (kept while the summary is open). */
+  activeProcess: string;
 }
 
 export const SUMMARY = "summary";
@@ -88,10 +105,28 @@ export function defaultStructure(seed = 1): Structure {
   });
 }
 
-export function newTab(pressure: number, material = "llzo"): PressureTab {
+export function newProcess(kind: ProcessKind = "load", cycle = 1): Process {
+  return { id: `p${newId().slice(1)}`, kind, cycle, label: "" };
+}
+
+/** The process that follows `p`: loading → unloading of the same cycle → next loading. */
+export function nextProcessKind(p: Process | undefined): { kind: ProcessKind; cycle: number } {
+  if (!p) return { kind: "load", cycle: 1 };
+  return p.kind === "load"
+    ? { kind: "unload", cycle: p.cycle }
+    : { kind: "load", cycle: p.cycle + 1 };
+}
+
+export function ordinal(n: number): string {
+  const s = n % 100 >= 11 && n % 100 <= 13 ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th");
+  return `${n}${s}`;
+}
+
+export function newTab(pressure: number, material = "llzo", processId = ""): PressureTab {
   const preset = findPreset(material) ?? PRESETS[0];
   return {
     id: newId(),
+    processId,
     pressure,
     label: "",
     material: preset.id,
@@ -109,8 +144,25 @@ export function newTab(pressure: number, material = "llzo"): PressureTab {
 }
 
 export function newProject(): Project {
-  const tab = newTab(100);
-  return { version: 1, name: "EIS project", tabs: [tab], active: tab.id };
+  const proc = newProcess();
+  const tab = newTab(100, "llzo", proc.id);
+  return {
+    version: 2,
+    name: "EIS project",
+    processes: [proc],
+    tabs: [tab],
+    active: tab.id,
+    activeProcess: proc.id,
+  };
+}
+
+export function tabsOf(p: Project, processId: string): PressureTab[] {
+  return p.tabs.filter((t) => t.processId === processId);
+}
+
+/** Process whose pressure tabs are shown. */
+export function currentProcessId(p: Project): string {
+  return p.tabs.find((t) => t.id === p.active)?.processId ?? p.activeProcess;
 }
 
 export function tabTitle(tab: PressureTab): string {
@@ -167,12 +219,32 @@ export function deserialize(text: string): Project {
     version?: number;
     name?: string;
     active?: string;
+    activeProcess?: string;
+    processes?: Process[];
     tabs?: SerialTab[];
   };
   if (!raw || !Array.isArray(raw.tabs) || raw.tabs.length === 0)
     throw new Error("Not a project file");
-  if (raw.version !== undefined && raw.version !== 1)
+  if (raw.version !== undefined && raw.version !== 1 && raw.version !== 2)
     throw new Error("Unsupported project version");
+  // Version 1 had no processes: everything becomes the first loading.
+  const processes: Process[] =
+    raw.version === 2 && raw.processes !== undefined ? raw.processes : [newProcess()];
+  if (!Array.isArray(processes) || processes.length === 0) throw new Error("Invalid processes");
+  const processIds = new Set<string>();
+  for (const pr of processes) {
+    if (
+      !pr ||
+      typeof pr.id !== "string" ||
+      processIds.has(pr.id) ||
+      (pr.kind !== "load" && pr.kind !== "unload") ||
+      !Number.isInteger(pr.cycle) ||
+      pr.cycle < 1 ||
+      typeof pr.label !== "string"
+    )
+      throw new Error("Invalid process");
+    processIds.add(pr.id);
+  }
   const ids = new Set<string>();
   const tabs: PressureTab[] = raw.tabs.map((t) => {
     if (!t || typeof t !== "object") throw new Error("Invalid pressure tab");
@@ -196,6 +268,7 @@ export function deserialize(text: string): Project {
     const tab: PressureTab = {
       ...base,
       ...t,
+      processId: raw.version === 2 ? t.processId : processes[0].id,
       id: t.id || newId(),
       structure: { nx, ny, cells: decodeCells(t.structure?.cells ?? "", nx * ny) },
       specs,
@@ -207,7 +280,8 @@ export function deserialize(text: string): Project {
       ids.has(tab.id) ||
       typeof tab.label !== "string" ||
       typeof tab.material !== "string" ||
-      !Number.isFinite(tab.pressure)
+      !Number.isFinite(tab.pressure) ||
+      !processIds.has(tab.processId)
     )
       throw new Error("Invalid tab identity or pressure");
     ids.add(tab.id);
@@ -268,11 +342,25 @@ export function deserialize(text: string): Project {
       throw new Error("Invalid underlay image");
     return tab;
   });
+  for (const pr of processes)
+    if (!tabs.some((t) => t.processId === pr.id)) throw new Error("Process without pressure tabs");
+  // Keep tabs grouped by process, in process order.
+  const ordered = processes.flatMap((pr) => tabs.filter((t) => t.processId === pr.id));
   const active =
-    raw.active === SUMMARY || tabs.some((t) => t.id === raw.active) ? raw.active! : tabs[0].id;
+    raw.active === SUMMARY || tabs.some((t) => t.id === raw.active) ? raw.active! : ordered[0].id;
+  const activeProcess =
+    tabs.find((t) => t.id === active)?.processId ??
+    (raw.activeProcess && processIds.has(raw.activeProcess) ? raw.activeProcess : processes[0].id);
   if (raw.name !== undefined && typeof raw.name !== "string")
     throw new Error("Invalid project name");
-  return { version: 1, name: raw.name || "EIS project", tabs, active };
+  return {
+    version: 2,
+    name: raw.name || "EIS project",
+    processes,
+    tabs: ordered,
+    active,
+    activeProcess,
+  };
 }
 
 // ---------- Store ----------
@@ -364,23 +452,117 @@ export function sameFitInputs(a: PressureTab, b: PressureTab): boolean {
 }
 
 export function setActive(id: string): void {
-  setProject((p) => ({ ...p, active: id }));
+  setProject((p) => ({
+    ...p,
+    active: id,
+    activeProcess: p.tabs.find((t) => t.id === id)?.processId ?? p.activeProcess,
+  }));
+}
+
+/** Last tab opened in each process, to return to it when switching processes. */
+const lastTabOf = new Map<string, string>();
+
+export function setActiveProcess(processId: string): void {
+  setProject((p) => {
+    const cur = p.tabs.find((t) => t.id === p.active);
+    if (cur) lastTabOf.set(cur.processId, cur.id);
+    const own = tabsOf(p, processId);
+    const remembered = own.find((t) => t.id === lastTabOf.get(processId));
+    const tab = remembered ?? own[0];
+    return tab ? { ...p, active: tab.id, activeProcess: processId } : p;
+  });
+}
+
+/** Copy of a tab's model and settings for the next measurement. */
+function continueFrom(last: PressureTab, pressure: number, processId: string): PressureTab {
+  const tab = newTab(pressure, last.material, processId);
+  // Start from the previous tab's model so pressure series are consistent.
+  tab.structure = { ...last.structure, cells: Uint8Array.from(last.structure.cells) };
+  tab.specs = structuredClone(last.specs);
+  tab.cellsPerParticle = last.cellsPerParticle;
+  tab.autoGb = last.autoGb;
+  tab.useCpe = last.useCpe;
+  tab.fit = { ...last.fit };
+  tab.drtLambda = last.drtLambda;
+  return tab;
+}
+
+function insertAfterProcess(
+  tabs: PressureTab[],
+  processId: string,
+  tab: PressureTab,
+): PressureTab[] {
+  const lastIdx = tabs.findLastIndex((t) => t.processId === processId);
+  const out = [...tabs];
+  out.splice(lastIdx + 1, 0, tab);
+  return out;
 }
 
 export function addTab(): void {
   setProject((p) => {
-    const last = p.tabs.at(-1);
-    const tab = newTab(last ? last.pressure + 50 : 100, last?.material);
-    if (last) {
-      // Start from the previous tab's model so pressure series are consistent.
-      tab.structure = { ...last.structure, cells: Uint8Array.from(last.structure.cells) };
-      tab.specs = structuredClone(last.specs);
-      tab.cellsPerParticle = last.cellsPerParticle;
-      tab.autoGb = last.autoGb;
-      tab.useCpe = last.useCpe;
-      tab.fit = { ...last.fit };
-    }
-    return { ...p, tabs: [...p.tabs, tab], active: tab.id };
+    const pid = currentProcessId(p);
+    const proc = p.processes.find((x) => x.id === pid);
+    const last = tabsOf(p, pid).at(-1);
+    // Loading steps up in pressure, unloading steps down.
+    const step = proc?.kind === "unload" ? -50 : 50;
+    const pressure = last ? Math.max(0, last.pressure + step) : 100;
+    const tab = last ? continueFrom(last, pressure, pid) : newTab(pressure, "llzo", pid);
+    return { ...p, tabs: insertAfterProcess(p.tabs, pid, tab), active: tab.id, activeProcess: pid };
+  });
+}
+
+/** Append the next process (loading → unloading → next loading), starting from the last tab. */
+export function addProcess(): void {
+  setProject((p) => {
+    const prev = p.processes.at(-1);
+    const { kind, cycle } = nextProcessKind(prev);
+    const proc = newProcess(kind, cycle);
+    const last = prev ? tabsOf(p, prev.id).at(-1) : undefined;
+    const tab = last ? continueFrom(last, last.pressure, proc.id) : newTab(100, "llzo", proc.id);
+    return {
+      ...p,
+      processes: [...p.processes, proc],
+      tabs: [...p.tabs, tab],
+      active: tab.id,
+      activeProcess: proc.id,
+    };
+  });
+}
+
+export function updateProcess(id: string, patch: Partial<Omit<Process, "id">>): void {
+  setProject((p) => ({
+    ...p,
+    processes: p.processes.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+  }));
+}
+
+export function removeProcess(id: string): void {
+  setProject((p) => {
+    if (p.processes.length <= 1) return p;
+    const i = p.processes.findIndex((x) => x.id === id);
+    const processes = p.processes.filter((x) => x.id !== id);
+    const tabs = p.tabs.filter((t) => t.processId !== id);
+    const next = processes[Math.max(0, i - 1)];
+    const removedActive = p.active !== SUMMARY && !tabs.some((t) => t.id === p.active);
+    return {
+      ...p,
+      processes,
+      tabs,
+      active: removedActive ? tabsOf({ ...p, tabs }, next.id)[0].id : p.active,
+      activeProcess: p.activeProcess === id ? next.id : p.activeProcess,
+    };
+  });
+}
+
+export function moveProcess(id: string, dir: -1 | 1): void {
+  setProject((p) => {
+    const i = p.processes.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= p.processes.length) return p;
+    const processes = [...p.processes];
+    [processes[i], processes[j]] = [processes[j], processes[i]];
+    const tabs = processes.flatMap((pr) => p.tabs.filter((t) => t.processId === pr.id));
+    return { ...p, processes, tabs };
   });
 }
 
@@ -403,25 +585,41 @@ export function duplicateTab(id: string): void {
 
 export function removeTab(id: string): void {
   setProject((p) => {
-    if (p.tabs.length <= 1) return p;
-    const i = p.tabs.findIndex((t) => t.id === id);
+    const tab = p.tabs.find((t) => t.id === id);
+    // Every process keeps at least one pressure tab.
+    if (!tab || tabsOf(p, tab.processId).length <= 1) return p;
+    const siblings = tabsOf(p, tab.processId);
+    const i = siblings.findIndex((t) => t.id === id);
     const tabs = p.tabs.filter((t) => t.id !== id);
-    const active = p.active === id ? tabs[Math.max(0, i - 1)].id : p.active;
-    return { ...p, tabs, active };
+    const fallback = siblings[i > 0 ? i - 1 : 1].id;
+    return { ...p, tabs, active: p.active === id ? fallback : p.active };
   });
 }
 
+/** Swap a tab with its neighbour within the same process. */
 export function moveTab(id: string, dir: -1 | 1): void {
   setProject((p) => {
-    const i = p.tabs.findIndex((t) => t.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= p.tabs.length) return p;
+    const tab = p.tabs.find((t) => t.id === id);
+    if (!tab) return p;
+    const siblings = tabsOf(p, tab.processId);
+    const k = siblings.findIndex((t) => t.id === id);
+    const other = siblings[k + dir];
+    if (!other) return p;
+    const i = p.tabs.indexOf(tab);
+    const j = p.tabs.indexOf(other);
     const tabs = [...p.tabs];
     [tabs[i], tabs[j]] = [tabs[j], tabs[i]];
     return { ...p, tabs };
   });
 }
 
+/** Sort the current process: ascending for loading, descending for unloading. */
 export function sortTabsByPressure(): void {
-  setProject((p) => ({ ...p, tabs: [...p.tabs].sort((a, b) => a.pressure - b.pressure) }));
+  setProject((p) => {
+    const pid = currentProcessId(p);
+    const sign = p.processes.find((x) => x.id === pid)?.kind === "unload" ? -1 : 1;
+    const sorted = tabsOf(p, pid).sort((a, b) => sign * (a.pressure - b.pressure));
+    let k = 0;
+    return { ...p, tabs: p.tabs.map((t) => (t.processId === pid ? sorted[k++] : t)) };
+  });
 }
