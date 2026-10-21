@@ -1,4 +1,4 @@
-import { copyEdges, emptyEdges, hIndex, vIndex } from "./edges.ts";
+import { copyEdges, emptyEdges, hIndex, vIndex, withVoidBoundaries } from "./edges.ts";
 import { BULK, GB, VOID, type Structure } from "./model.ts";
 
 /** Small deterministic PRNG (mulberry32) so generated structures are reproducible. */
@@ -38,7 +38,8 @@ export interface GrainOptions {
 
 /**
  * Square grains separated by GB lines (a brick-layer–like arrangement) with
- * randomly placed voids.
+ * randomly placed voids. In "edges" mode every void–bulk face carries a
+ * boundary (see voidBoundaries).
  */
 export function generateGrains(o: GrainOptions): Structure {
   const { nx, ny } = o;
@@ -62,12 +63,13 @@ export function generateGrains(o: GrainOptions): Structure {
         if (y < ny - 1 && (y + 1) % g === 0) edges.v[vIndex(nx, x, y)] = 1;
       }
   }
-  return {
+  // Pores are always lined by a grain boundary.
+  return withVoidBoundaries({
     nx,
     ny,
     cells: addVoids({ nx, ny, cells }, o.voidFraction, o.voidCluster, o.seed).cells,
     edges,
-  };
+  });
 }
 
 /** Turn a fraction of the non-void cells into voids, grown as clusters. */

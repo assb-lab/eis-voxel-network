@@ -1,8 +1,9 @@
-import { BULK, GB, type Edges, type Structure } from "./model.ts";
+import { BULK, GB, VOID, type Edges, type Structure } from "./model.ts";
 
 /*
- * Grain boundaries as voxel faces. A flagged face between two bulk voxels
- * puts a δ-thick boundary element in series with the two half-voxel elements.
+ * Grain boundaries as voxel faces. A flagged face between two bulk voxels, or
+ * between a bulk voxel and a void, puts a δ-thick boundary element in series
+ * with the two half-voxel elements.
  */
 
 export function emptyEdges(nx: number, ny: number): Edges {
@@ -80,6 +81,39 @@ export function fillRectEdges(
       if (y < yb) e.v[vIndex(s.nx, x, y)] = value;
     }
   return e;
+}
+
+/**
+ * Boundaries around voids: every void–bulk face gets a grain boundary and
+ * void–void faces lose theirs. Faces towards the electrodes are not stored,
+ * so voids never get a boundary there. Other faces are kept.
+ */
+export function voidBoundaries(s: Structure): Edges {
+  const { nx, ny, cells } = s;
+  const e = copyEdges(edgesOf(s));
+  const face = (a: number, b: number): number | undefined => {
+    if (a === VOID && b === VOID) return 0;
+    if ((a === VOID && b === BULK) || (a === BULK && b === VOID)) return 1;
+    return undefined;
+  };
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++) {
+      const c = cells[y * nx + x];
+      if (x + 1 < nx) {
+        const v = face(c, cells[y * nx + x + 1]);
+        if (v !== undefined) e.h[hIndex(nx, x, y)] = v;
+      }
+      if (y + 1 < ny) {
+        const v = face(c, cells[(y + 1) * nx + x]);
+        if (v !== undefined) e.v[vIndex(nx, x, y)] = v;
+      }
+    }
+  return e;
+}
+
+/** The structure with {@link voidBoundaries} applied. */
+export function withVoidBoundaries(s: Structure): Structure {
+  return { nx: s.nx, ny: s.ny, cells: s.cells, edges: voidBoundaries(s) };
 }
 
 /**

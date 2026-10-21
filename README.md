@@ -13,6 +13,7 @@
 - **モデル図とお絵かき**: Bulk / Void をグリッド（点字ブロック風タイル）に描き、粒界は論文と同じく **voxel 間の境界** に描く
   - ペン・矩形・塗りつぶし、Undo/Redo
   - 粒界はグリッド線に沿ってドラッグ、または矩形で粒子の輪郭（全境界も可）を選択。粒界消去も同様
+  - 「空隙の周囲に粒界」（初期値オン）: 編集するたびに Void|Bulk の境界へ粒界を付け、Void|Void の境界から外す。電極側には付けない。自動生成した構造も同じ
   - 自動生成（正方形粒子 + 粒界ライン + 空孔）、電流密度マップ
 - **下敷き画像**: jpg / png / svg / tiff（[UTIF.js](https://github.com/photopea/UTIF.js)）
   - 不透明度スライダー、前面 / 背面
@@ -43,7 +44,7 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 | 旧形式の粒界 voxel（層を横切る）                | δ/2    | d²       | R‖C (σ_GB, ε_GB)     |
 | 旧形式の粒界 voxel（層に沿う）                  | d/2    | δ·d      | R‖C (σ_GB, ε_GB)     |
 
-- 粒界は Eckhardt et al. (2021) Fig. 1c/d と同じく **voxel 間の境界** に置きます。両側が Bulk の境界では、2 つの半 voxel 素子の間に厚み δ の粒界素子が直列に入ります（Void に接する境界には入りません）。粒界に沿う方向の伝導は無視します
+- 粒界は Eckhardt et al. (2021) Fig. 1c/d と同じく **voxel 間の境界** に置きます。両側が Bulk の境界、および Bulk と Void の境界では、2 つの半 voxel 素子の間に厚み δ の粒界素子が直列に入ります（Void 同士の境界には入りません）。粒界の割合は Bulk|Bulk の境界だけで数えます。粒界に沿う方向の伝導は無視します
 - 旧形式（1 セル幅の粒界 voxel）も読み込んで計算できます。エディタの「境界に変換」で、1 本の粒界ラインを 1 枚の境界に変換します
 - 電極側の void は容量的に振る舞い、低周波でコンストリクション（電流集中）が現れます
 - 描画したグリッドを代表体積とみなし、`Z = Z_grid · (L / H_eff) · (W_eff · d) / A` で試料寸法にスケール（奥行きは d）
@@ -159,7 +160,7 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 - The sample (area A, thickness L) sits between two parallel-plate electrodes.
 - Its cross-section is a grid of square voxels (bulk or void) with one node per voxel.
 - Neighbouring nodes are joined by half-voxel R‖C elements, `R = L/(σa)`, `C = ε₀εᵣa/L`; voids are capacitors only.
-- As in Eckhardt et al. (2021), grain boundaries sit on the faces between voxels: a boundary face between two bulk voxels adds a δ-thick R‖C element. Draw them by dragging along the grid lines or by outlining grains with a rectangle.
+- As in Eckhardt et al. (2021), grain boundaries sit on the faces between voxels: a boundary face between two bulk voxels, or between a bulk voxel and a void, adds a δ-thick R‖C element. Draw them by dragging along the grid lines or by outlining grains with a rectangle. With **GB around voids** (on by default) every edit puts a boundary on each void–bulk face and removes those between voids; faces towards the electrodes get none. Generated structures follow the same rule.
 - The grid is scaled to the sample as a representative volume.
 - A series resistance and an optional blocking-electrode CPE complete the circuit.
 

@@ -7,16 +7,20 @@ import {
   countCells,
   edgesOf,
   emptyEdges,
+  encodeEdges,
   fillRectEdges,
   generateGrains,
   hIndex,
   outlineRect,
   resize,
   vIndex,
+  voidBoundaries,
+  withVoidBoundaries,
   type Structure,
 } from "@eis/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useT } from "../i18n/index.ts";
+import { readStorage, writeStorage } from "../lib/storage.ts";
 import { useThemePref } from "../lib/theme.ts";
 import { downloadBlob, downloadText } from "../plot/export.ts";
 import { drawModel, geometry, hitCell, themePalette, toGrid } from "./draw.ts";
@@ -92,6 +96,7 @@ function snapshot(s: Structure): Structure {
   return { nx: s.nx, ny: s.ny, cells: Uint8Array.from(s.cells), edges: copyEdges(edgesOf(s)) };
 }
 const MAX_GRID = 96;
+const VOID_GB_KEY = "eis-voxel.voidGb";
 
 function useDarkSignal(): number {
   // Re-render when the effective colour scheme changes (theme pref or OS).
@@ -133,6 +138,8 @@ export function ModelEditor(props: ModelEditorProps) {
   });
   const [trace, setTrace] = useState({ voidBelow: 0.3, gbBelow: 0.3, invert: false });
   const [error, setError] = useState<string | null>(null);
+  /** Line every pore with a grain boundary after each edit. */
+  const [voidGb, setVoidGb] = useState(() => readStorage(VOID_GB_KEY) !== "0");
   const themeSignal = useDarkSignal();
 
   // Working copy while dragging; committed on pointer up.
@@ -233,16 +240,32 @@ export function ModelEditor(props: ModelEditorProps) {
       past.current.push(snapshot(structure));
       if (past.current.length > 100) past.current.shift();
       future.current = [];
-      onChange({
+      const s: Structure = {
         nx: structure.nx,
         ny: structure.ny,
         cells: next.cells ?? Uint8Array.from(structure.cells),
         edges: next.edges ?? copyEdges(edgesOf(structure)),
-      });
+      };
+      onChange(voidGb ? withVoidBoundaries(s) : s);
       bump((v) => v + 1);
     },
-    [structure, onChange],
+    [structure, onChange, voidGb],
   );
+
+  /** Faces around voids that differ from the rule (e.g. in projects saved before it). */
+  const voidPending = useMemo(() => {
+    if (!voidGb) return 0;
+    const want = encodeEdges(voidBoundaries(structure));
+    const have = encodeEdges(edgesOf(structure));
+    let n = 0;
+    for (let i = 0; i < want.length; i++) if (want[i] !== have[i]) n++;
+    return n;
+  }, [structure, voidGb]);
+
+  const toggleVoidGb = (on: boolean) => {
+    setVoidGb(on);
+    writeStorage(VOID_GB_KEY, on ? "1" : "0");
+  };
 
   const undo = useCallback(() => {
     const prev = past.current.pop();
@@ -388,7 +411,8 @@ export function ModelEditor(props: ModelEditorProps) {
     if (nx === structure.nx && ny === structure.ny) return;
     past.current = [];
     future.current = [];
-    onChange(resize(structure, nx, ny));
+    const s = resize(structure, nx, ny);
+    onChange(voidGb ? withVoidBoundaries(s) : s);
   };
 
   const generate = () => {
@@ -550,6 +574,14 @@ export function ModelEditor(props: ModelEditorProps) {
         >
           ↷ {t("model.redo")}
         </button>
+        <label className="inline" title={t("model.voidGbHint")}>
+          <input
+            type="checkbox"
+            checked={voidGb}
+            onChange={(e) => toggleVoidGb(e.target.checked)}
+          />
+          {t("model.voidGb")}
+        </label>
       </div>
 
       <div className="editor-canvas" ref={wrapRef}>
@@ -565,6 +597,18 @@ export function ModelEditor(props: ModelEditorProps) {
       </div>
 
       {isBoundaryPaint(paint) && <p className="hint small muted">{t("model.gbDrawHint")}</p>}
+      {voidPending > 0 && (
+        <div className="subpanel legacy-gb">
+          <span className="small">{t("model.voidGbPending", { n: voidPending })}</span>
+          <button
+            type="button"
+            className="btn small primary"
+            onClick={() => commit({ edges: voidBoundaries(structure) })}
+          >
+            {t("model.voidGbApply")}
+          </button>
+        </div>
+      )}
       {counts.gb > 0 && (
         <div className="subpanel legacy-gb">
           <span className="small">{t("model.legacyGb", { n: counts.gb })}</span>

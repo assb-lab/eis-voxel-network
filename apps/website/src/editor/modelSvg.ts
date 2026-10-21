@@ -54,24 +54,26 @@ export function modelSvg(
         `<rect x="${f(gx + x * cs + gap / 2)}" y="${f(gy + y * cs + gap / 2)}" width="${f(cs - gap)}" height="${f(cs - gap)}" fill="${fill}"${stroke}/>`,
       );
     }
-  // Grain boundaries on voxel faces between bulk voxels (explicit or k×k particles).
+  // Grain boundaries on voxel faces between bulk voxels (explicit or k×k particles)
+  // and between bulk voxels and voids (explicit).
   {
     const k = Math.max(1, Math.round(o.cellsPerParticle));
     const e = s.edges;
+    const face = (a: number, b: number, flagged: boolean, particle: boolean) =>
+      (a === BULK && b === BULK && (flagged || (o.autoGb && particle))) ||
+      (flagged && ((a === BULK && b === VOID) || (a === VOID && b === BULK)));
     let d = "";
     for (let y = 0; y < s.ny; y++)
       for (let x = 0; x < s.nx; x++) {
-        if (s.cells[y * s.nx + x] !== BULK) continue;
+        const c = s.cells[y * s.nx + x];
         if (
           x + 1 < s.nx &&
-          s.cells[y * s.nx + x + 1] === BULK &&
-          (e?.h[y * (s.nx - 1) + x] === 1 || (o.autoGb && (x + 1) % k === 0))
+          face(c, s.cells[y * s.nx + x + 1], e?.h[y * (s.nx - 1) + x] === 1, (x + 1) % k === 0)
         )
           d += `M${f(gx + (x + 1) * cs)},${f(gy + y * cs)}v${f(cs)}`;
         if (
           y + 1 < s.ny &&
-          s.cells[(y + 1) * s.nx + x] === BULK &&
-          (e?.v[y * s.nx + x] === 1 || (o.autoGb && (y + 1) % k === 0))
+          face(c, s.cells[(y + 1) * s.nx + x], e?.v[y * s.nx + x] === 1, (y + 1) % k === 0)
         )
           d += `M${f(gx + x * cs)},${f(gy + (y + 1) * cs)}h${f(cs)}`;
       }

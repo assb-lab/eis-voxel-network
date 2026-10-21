@@ -14,7 +14,9 @@ import {
   outlineRect,
   sampleImpedance,
   vIndex,
+  voidBoundaries,
   type ModelParams,
+  type Structure,
 } from "./helpers.ts";
 
 const base: ModelParams = {
@@ -142,5 +144,88 @@ describe("grain boundaries on voxel faces", () => {
       expect(actualZ.re[i] / expectedZ.re[i]).toBeCloseTo(1, 10);
       expect(actualZ.im[i] / expectedZ.im[i]).toBeCloseTo(1, 10);
     }
+  });
+});
+
+describe("grain boundaries around voids", () => {
+  const cellsOf = (rows: string[]): Structure => {
+    const ny = rows.length;
+    const nx = rows[0].length;
+    const cells = new Uint8Array(nx * ny);
+    for (let y = 0; y < ny; y++)
+      for (let x = 0; x < nx; x++) cells[y * nx + x] = rows[y][x] === "v" ? VOID : 0;
+    return { nx, ny, cells };
+  };
+
+  test("void–bulk faces get a boundary, void–void faces lose theirs, others are kept", () => {
+    const s = cellsOf(["bvvb", "bbbb"]);
+    const pre = fillRectEdges(s, 0, 0, 3, 1, 0);
+    pre.h[hIndex(4, 1, 0)] = 1; // void | void
+    pre.v[vIndex(4, 3, 0)] = 1; // bulk | bulk, kept
+    const e = voidBoundaries({ ...s, edges: pre });
+    expect(Array.from(e.h)).toEqual([1, 0, 1, 0, 0, 0]);
+    expect(Array.from(e.v)).toEqual([0, 1, 1, 1]);
+  });
+
+  test("voids on the electrode rows get no extra faces", () => {
+    const s = cellsOf(["v", "b", "v"]);
+    expect(Array.from(voidBoundaries(s).v)).toEqual([1, 1]);
+  });
+
+  test("a pore-surface boundary adds the same δ element as one between particles", () => {
+    // A large void permittivity keeps the pore impedance comparable to the δ element,
+    // so the difference is not lost in rounding.
+    const p = { ...base, epsVoid: 1e3 };
+    const hf = [1e5, 1e7, 1e9];
+    const z = (rows: string[], gb: boolean) => {
+      const s = cellsOf(rows);
+      const edges = fillRectEdges(s, 0, 0, s.nx - 1, s.ny - 1, gb ? 1 : 0);
+      return sampleImpedance(buildNetwork({ ...s, edges }, p), p, hf);
+    };
+    const [pw, po, bw, bo] = [
+      z(["b", "v", "b"], true),
+      z(["b", "v", "b"], false),
+      z(["b", "b", "b"], true),
+      z(["b", "b", "b"], false),
+    ];
+    for (let i = 0; i < hf.length; i++) {
+      const dRe = bw.re[i] - bo.re[i];
+      const dIm = bw.im[i] - bo.im[i];
+      expect((pw.re[i] - po.re[i]) / dRe).toBeCloseTo(1, 6);
+      expect((pw.im[i] - po.im[i]) / dIm).toBeCloseTo(1, 6);
+    }
+  });
+
+  test("generated structures line every pore with a boundary", () => {
+    const s = generateGrains({
+      nx: 24,
+      ny: 20,
+      grain: 4,
+      gbLines: true,
+      voidFraction: 0.2,
+      voidCluster: 4,
+      seed: 7,
+    });
+    const { nx, ny, cells } = s;
+    let pore = 0;
+    for (let y = 0; y < ny; y++)
+      for (let x = 0; x < nx; x++) {
+        const a = cells[y * nx + x];
+        if (x + 1 < nx) {
+          const b = cells[y * nx + x + 1];
+          if (a === VOID || b === VOID) {
+            expect(s.edges!.h[hIndex(nx, x, y)]).toBe(a === b ? 0 : 1);
+            pore++;
+          }
+        }
+        if (y + 1 < ny) {
+          const b = cells[(y + 1) * nx + x];
+          if (a === VOID || b === VOID) expect(s.edges!.v[vIndex(nx, x, y)]).toBe(a === b ? 0 : 1);
+        }
+      }
+    expect(pore).toBeGreaterThan(0);
+    // The bulk–bulk interface fraction ignores pore surfaces.
+    const m = macroscopic(s, base);
+    expect(m.gbInterfaceFraction).toBeLessThan(1);
   });
 });
