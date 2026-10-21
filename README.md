@@ -13,7 +13,7 @@
 - **モデル図とお絵かき**: Bulk / Void をグリッド（点字ブロック風タイル）に描き、粒界は論文と同じく **voxel 間の境界** に描く
   - ペン・矩形・塗りつぶし、Undo/Redo
   - 粒界はグリッド線に沿ってドラッグ、または矩形で粒子の輪郭（全境界も可）を選択。粒界消去も同様
-  - 「空隙の周囲に粒界」（初期値オン）: 編集するたびに Void|Bulk の境界へ粒界を付け、Void|Void の境界から外す。電極側には付けない。自動生成した構造も同じ
+  - 「空隙の周囲に粒界」（初期値オン）: オンにした時と編集するたびに Void|Bulk の境界へ粒界を付け、Void|Void の境界から外す。電極側には付けない。オフでは自動生成でも空隙の周囲への自動挿入を行わない。既存の粒界は保持し、読み込むだけでは構造を書き換えない
   - 自動生成（正方形粒子 + 粒界ライン + 空孔）、電流密度マップ
 - **下敷き画像**: jpg / png / svg / tiff（[UTIF.js](https://github.com/photopea/UTIF.js)）
   - 不透明度スライダー、前面 / 背面
@@ -160,7 +160,7 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 - The sample (area A, thickness L) sits between two parallel-plate electrodes.
 - Its cross-section is a grid of square voxels (bulk or void) with one node per voxel.
 - Neighbouring nodes are joined by half-voxel R‖C elements, `R = L/(σa)`, `C = ε₀εᵣa/L`; voids are capacitors only.
-- As in Eckhardt et al. (2021), grain boundaries sit on the faces between voxels: a boundary face between two bulk voxels, or between a bulk voxel and a void, adds a δ-thick R‖C element. Draw them by dragging along the grid lines or by outlining grains with a rectangle. With **GB around voids** (on by default) every edit puts a boundary on each void–bulk face and removes those between voids; faces towards the electrodes get none. Generated structures follow the same rule.
+- As in Eckhardt et al. (2021), grain boundaries sit on the faces between voxels: a boundary face between two bulk voxels, or between a bulk voxel and a void, adds a δ-thick R‖C element. Draw them by dragging along the grid lines or by outlining grains with a rectangle. With **GB around voids** (on by default), enabling it or editing puts a boundary on each void–bulk face and removes those between voids; faces towards the electrodes get none. When off, generation also skips pore lining. Existing boundaries are retained when switching it off, and loading a project alone never rewrites its structure.
 - The grid is scaled to the sample as a representative volume.
 - A series resistance and an optional blocking-electrode CPE complete the circuit.
 

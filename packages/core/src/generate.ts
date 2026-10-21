@@ -29,6 +29,8 @@ export interface GrainOptions {
    * Eckhardt et al.; "cells": legacy one-voxel-wide GB lines.
    */
   gbMode?: "edges" | "cells";
+  /** Line void–bulk faces in edges mode (default true). */
+  voidGb?: boolean;
   /** Target void fraction of the entire drawn grid [0, 1). */
   voidFraction: number;
   /** Void clusters are grown from seeds; larger values give larger pores. */
@@ -38,8 +40,8 @@ export interface GrainOptions {
 
 /**
  * Square grains separated by GB lines (a brick-layer–like arrangement) with
- * randomly placed voids. In "edges" mode every void–bulk face carries a
- * boundary (see voidBoundaries).
+ * randomly placed voids. In "edges" mode, void–bulk faces carry a boundary
+ * unless voidGb is false (see voidBoundaries).
  */
 export function generateGrains(o: GrainOptions): Structure {
   const { nx, ny } = o;
@@ -63,13 +65,13 @@ export function generateGrains(o: GrainOptions): Structure {
         if (y < ny - 1 && (y + 1) % g === 0) edges.v[vIndex(nx, x, y)] = 1;
       }
   }
-  // Pores are always lined by a grain boundary.
-  return withVoidBoundaries({
+  const structure: Structure = {
     nx,
     ny,
     cells: addVoids({ nx, ny, cells }, o.voidFraction, o.voidCluster, o.seed).cells,
     edges,
-  });
+  };
+  return o.voidGb === false ? structure : withVoidBoundaries(structure);
 }
 
 /** Turn a fraction of the non-void cells into voids, grown as clusters. */
