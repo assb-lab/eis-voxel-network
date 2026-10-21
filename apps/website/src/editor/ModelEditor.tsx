@@ -5,8 +5,10 @@ import { useThemePref } from "../lib/theme.ts";
 import { downloadBlob, downloadText } from "../plot/export.ts";
 import { drawModel, geometry, hitCell, themePalette } from "./draw.ts";
 import { IMAGE_ACCEPT, cellLuminance, loadImage, loadImageFile, traceStructure } from "./image.ts";
+import { ImageAdjust } from "./ImageAdjust.tsx";
 import { modelSvg } from "./modelSvg.ts";
 import { fillRect, floodFill, lineCells, paintBrush } from "./tools.ts";
+import { IDENTITY, type ImageTransform } from "./transform.ts";
 
 export interface Underlay {
   src: string;
@@ -14,6 +16,8 @@ export interface Underlay {
   opacity: number;
   visible: boolean;
   front: boolean;
+  /** Crop / scale / rotation / offset; identity when absent. */
+  transform?: ImageTransform;
 }
 
 export interface ModelEditorProps {
@@ -59,6 +63,7 @@ export function ModelEditor(props: ModelEditorProps) {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
   const [showGen, setShowGen] = useState(false);
   const [showTrace, setShowTrace] = useState(false);
+  const [showAdjust, setShowAdjust] = useState(false);
   const [gen, setGen] = useState({
     grain: 3,
     gbLines: true,
@@ -131,6 +136,7 @@ export function ModelEditor(props: ModelEditorProps) {
       image: underlay?.visible ? image : null,
       imageOpacity: underlay?.opacity ?? 0.5,
       imageInFront: underlay?.front ?? true,
+      imageTransform: underlay?.transform,
       current: props.current,
       hover: hover ? { ...hover, size: tool === "pen" ? brush : 1 } : null,
       rect,
@@ -285,7 +291,7 @@ export function ModelEditor(props: ModelEditorProps) {
 
   const applyTrace = async () => {
     if (!underlay) return;
-    const lum = await cellLuminance(underlay.src, structure.nx, structure.ny);
+    const lum = await cellLuminance(underlay.src, structure.nx, structure.ny, underlay.transform);
     commit(traceStructure(lum, structure.nx, structure.ny, trace).cells);
   };
 
@@ -580,6 +586,13 @@ export function ModelEditor(props: ModelEditorProps) {
             </div>
             <button
               type="button"
+              className={`btn small ${showAdjust ? "active" : ""}`}
+              onClick={() => setShowAdjust(!showAdjust)}
+            >
+              {t("model.image.adjust")}
+            </button>
+            <button
+              type="button"
               className={`btn small ${showTrace ? "active" : ""}`}
               onClick={() => setShowTrace(!showTrace)}
             >
@@ -596,6 +609,14 @@ export function ModelEditor(props: ModelEditorProps) {
         )}
       </div>
       {error && <p className="error small">{error}</p>}
+      {underlay && showAdjust && (
+        <ImageAdjust
+          src={underlay.src}
+          transform={underlay.transform ?? IDENTITY}
+          onChange={(transform) => props.onUnderlayChange({ ...underlay, transform })}
+          onClose={() => setShowAdjust(false)}
+        />
+      )}
 
       {underlay && showTrace && (
         <div className="subpanel">

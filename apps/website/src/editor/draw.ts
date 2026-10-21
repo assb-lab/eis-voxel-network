@@ -1,4 +1,5 @@
 import { BULK, GB, VOID, type Structure } from "@eis/core";
+import { drawTransformed, type ImageTransform } from "./transform.ts";
 
 export interface Geometry {
   cs: number;
@@ -92,6 +93,7 @@ export interface DrawOptions {
   image?: HTMLImageElement | null;
   imageOpacity: number;
   imageInFront: boolean;
+  imageTransform?: ImageTransform;
   current?: Float64Array | null;
   hover?: { x: number; y: number; size: number } | null;
   rect?: { x0: number; y0: number; x1: number; y1: number } | null;
@@ -138,7 +140,7 @@ export function drawModel(
     if (!image) return;
     ctx.save();
     ctx.globalAlpha = o.imageOpacity;
-    ctx.drawImage(image, gx, gy, W, H);
+    drawTransformed(ctx, image, { x: gx, y: gy, w: W, h: H }, o.imageTransform);
     ctx.restore();
   };
   if (!o.imageInFront) drawImage();

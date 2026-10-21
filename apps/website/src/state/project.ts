@@ -15,6 +15,7 @@ import {
 } from "@eis/core";
 import { useSyncExternalStore } from "react";
 import type { Underlay } from "../editor/ModelEditor.tsx";
+import { validTransform } from "../editor/transform.ts";
 import { readStorage, writeStorage } from "../lib/storage.ts";
 import { defaultSpecs } from "./params.ts";
 
@@ -261,6 +262,7 @@ export function deserialize(text: string): Project {
         tab.underlay.opacity < 0 ||
         tab.underlay.opacity > 1 ||
         typeof tab.underlay.visible !== "boolean" ||
+        (tab.underlay.transform !== undefined && !validTransform(tab.underlay.transform)) ||
         typeof tab.underlay.front !== "boolean")
     )
       throw new Error("Invalid underlay image");
