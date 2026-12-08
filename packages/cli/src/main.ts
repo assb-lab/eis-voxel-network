@@ -16,6 +16,8 @@ Commands
   counterfactual
                DC resistance without each degradation mechanism (grain boundaries,
                cracks, contact loss, interphase, charge transfer) and its shares (JSON)
+  scenarios    Contact loss, crack, interphase and their combinations, each raising
+               the DC resistance by the same amount; --spectra adds sample spectra (JSON)
 
 Input
   A project saved by the web app (v2 or v1 JSON); "-" reads it from stdin.
@@ -25,12 +27,13 @@ Options
   -t, --tab <id|n|P>     Tab: id, 1-based position, or pressure in MPa if unique
                          (default: the active tab)
   -o, --output <file>    Write the result to a file instead of stdout
-  -f, --format json|csv  Output format (simulate/drt/sweep/counterfactual: JSON or CSV;
-                         others: JSON)
+  -f, --format json|csv  Output format (simulate/drt/sweep/counterfactual/scenarios:
+                         JSON or CSV; others: JSON)
       --plain            CSV without the leading "# key: value" metadata lines
       --progress         Report fit iterations on stderr
       --fmin, --fmax, --per-decade <n>
-                         Frequency sweep for simulate / drt (model) / sweep --spectra
+                         Frequency sweep for simulate / drt (model) / sweep --spectra /
+                         scenarios --spectra
                          (default: the tab's measured frequencies, else 0.1 Hz–10 MHz, 8/decade)
       --source data|model  drt input (default: data if the tab has any)
       --mode cell|sample   drt of the whole cell, or of the sample without Rs + CPE
@@ -44,6 +47,10 @@ Options
       --param <key> --min <v> --max <v> [--steps <n>] [--scale log|linear] [--spectra]
                          sweep (keys: sigmaBulk epsBulk sigmaGb epsGb delta epsVoid area
                          thickness particleSize rs cpeQ cpeN)
+      --increase <%>     scenarios: DC resistance increase over the reference (default 30)
+      --seed <n>         scenarios: seed of the lost columns and crack faces (default 1)
+      --clusters <n>     scenarios: clusters the lost columns grow from (default 3)
+      --depth <%>        scenarios: crack row depth below the top electrode (default 50)
   -h, --help             This help
   -v, --version          Version
 
@@ -84,6 +91,10 @@ export async function main(argv: string[], io: Io): Promise<number> {
         steps: { type: "string" },
         scale: { type: "string" },
         spectra: { type: "boolean" },
+        increase: { type: "string" },
+        seed: { type: "string" },
+        clusters: { type: "string" },
+        depth: { type: "string" },
         help: { type: "boolean", short: "h" },
         version: { type: "boolean", short: "v" },
       },

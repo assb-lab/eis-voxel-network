@@ -18,6 +18,7 @@ import {
   type Process,
   type Project,
 } from "@eis/project";
+import type { ModelParams, Structure } from "@eis/core";
 import { readStorage, writeStorage } from "../lib/storage.ts";
 
 // The project model, file format and validation live in @eis/project (shared with the CLI).
@@ -163,6 +164,56 @@ export function updateProcess(id: string, patch: Partial<Omit<Process, "id">>): 
     ...p,
     processes: p.processes.map((x) => (x.id === id ? { ...x, ...patch } : x)),
   }));
+}
+
+/**
+ * Add model variants of a tab (e.g. degradation scenarios) as a new process
+ * right after the tab's own: same parameters and settings, the given structure,
+ * contacts and crack opening, no data or fit. Returns false when the project
+ * has no room for them.
+ */
+export function addVariantTabs(
+  sourceId: string,
+  processLabel: string,
+  variants: { label: string; structure: Structure; params: ModelParams }[],
+): boolean {
+  let added = false;
+  setProject((p) => {
+    const source = p.tabs.find((tab) => tab.id === sourceId);
+    if (!source || !variants.length || !canAddTabs(p, variants.length)) return p;
+    const index = p.processes.findIndex((pr) => pr.id === source.processId);
+    const from = p.processes[index];
+    const process: Process = {
+      ...newProcess(from?.kind ?? "load", from?.cycle ?? 1),
+      label: processLabel,
+    };
+    const copies = variants.map((v): PressureTab => {
+      const tab: PressureTab = {
+        ...structuredClone(source),
+        id: newId(),
+        processId: process.id,
+        label: v.label,
+        // Scenario structures share their cells with the source and each other.
+        structure: structuredClone(v.structure),
+        data: null,
+        result: null,
+        underlay: null,
+      };
+      delete tab.endCorrection;
+      delete tab.electrodes;
+      delete tab.crack;
+      if (v.params.electrodes) tab.electrodes = structuredClone(v.params.electrodes);
+      if (v.params.crack) tab.crack = { ...v.params.crack };
+      return tab;
+    });
+    const processes = [...p.processes];
+    processes.splice(index + 1, 0, process);
+    const allTabs = [...p.tabs, ...copies];
+    const tabs = processes.flatMap((pr) => allTabs.filter((tab) => tab.processId === pr.id));
+    added = true;
+    return { ...p, processes, tabs, active: copies[0].id, activeProcess: process.id };
+  });
+  return added;
 }
 
 /** Duplicate a complete sweep with independent pressure data, fits and model settings. */

@@ -19,6 +19,7 @@ import {
 } from "../state/params.ts";
 import { updateTab, validSpec, type PressureTab } from "../state/project.ts";
 import { ModelExplain } from "./ModelExplain.tsx";
+import { ScenarioDialog } from "./ScenarioDialog.tsx";
 
 /** Text input that accepts scientific notation and commits on blur / Enter. */
 export function NumInput({
@@ -164,6 +165,7 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
     { id: "electrode", title: t("param.group.electrode") },
   ];
   const [explain, setExplain] = useState(false);
+  const [scenarios, setScenarios] = useState(false);
   const errors = tab.result?.stdErr ?? {};
   const endBlocker = endCorrectionBlocker(tab.structure, tab);
   const undetermined = new Set(tab.result?.identifiability?.degenerate.flat() ?? []);
@@ -301,6 +303,16 @@ export function ParamForm({ tab, busy }: { tab: PressureTab; busy: boolean }) {
           ⓘ {t("explain.open")}
         </button>
         {explain && <ModelExplain tab={tab} onClose={() => setExplain(false)} />}
+        <button
+          type="button"
+          className="btn small"
+          onClick={() => setScenarios(true)}
+          disabled={busy}
+          title={t("sc.openHint")}
+        >
+          {t("sc.open")}
+        </button>
+        {scenarios && <ScenarioDialog tab={tab} onClose={() => setScenarios(false)} />}
         <label className="inline" title={t("param.autoGbHint")}>
           <input
             type="checkbox"

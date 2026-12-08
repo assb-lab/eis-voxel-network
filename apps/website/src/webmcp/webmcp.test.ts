@@ -1,5 +1,6 @@
 import {
   counterfactuals,
+  degradationScenarios,
   anyFace,
   copyEdges,
   edgesOf,
@@ -83,6 +84,19 @@ const deps: Deps = {
     promise: Promise.resolve().then(() => counterfactuals(structure, params)),
     cancel: () => {},
   }),
+  scenarios: (structure, params, options, freq) => ({
+    promise: Promise.resolve().then(() => {
+      const scenarios = degradationScenarios(structure, params, options);
+      const spectra = freq.length
+        ? scenarios.map((sc) => {
+            const z = simulate(sc.structure, { ...sc.params, rs: 0, cpeQ: 0 }, freq);
+            return { re: Array.from(z.re), im: Array.from(z.im) };
+          })
+        : [];
+      return { scenarios, freq, spectra, drt: [] };
+    }),
+    cancel: () => {},
+  }),
   fit: (req) => ({
     promise: Promise.resolve().then(() => runFit({ type: "fit", ...req }, () => {})),
     cancel: () => {},
@@ -138,6 +152,7 @@ describe("registration", () => {
     const unregister = registerWebMcp(deps, mc);
     expect(registered.map((r) => r.tool.name).sort()).toEqual(
       [
+        "compare_scenarios",
         "get_active_tab",
         "get_counterfactuals",
         "get_fit_result",
@@ -163,6 +178,7 @@ describe("registration", () => {
       .map((r) => r.tool.name);
     expect(readOnly.sort()).toEqual(
       [
+        "compare_scenarios",
         "get_active_tab",
         "get_counterfactuals",
         "get_fit_result",
@@ -183,7 +199,7 @@ describe("registration", () => {
     };
     expect(() => registerWebMcp(deps, mc)).not.toThrow();
     await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(13);
+    expect(warn).toHaveBeenCalledTimes(14);
     warn.mockRestore();
   });
 });
@@ -248,6 +264,53 @@ describe("counterfactuals", () => {
     expect((what.shares as { removeOne: number }[])[0].removeOne).toBeGreaterThan(gb.removeOne);
     expect(getProject()).toBe(before);
     expect(await call("get_counterfactuals", { params: { sigmaGb: -1 } })).toMatchObject({
+      ok: false,
+      kind: "input",
+    });
+  });
+});
+
+describe("degradation scenarios", () => {
+  test("matched DC increases with their layout and optional sample spectra", async () => {
+    const before = getProject();
+    const r = await call("compare_scenarios", { increase_percent: 25, seed: 4 });
+    expect(r).toMatchObject({ ok: true, options: { increase: 0.25, seed: 4 } });
+    const scenarios = r.scenarios as {
+      id: string;
+      r: number;
+      deltaR: number;
+      gapColumns: number;
+      lostColumns: number[];
+      crack: { row: number; columns: number[] } | null;
+      interphaseRA: number;
+      spectrum?: unknown;
+    }[];
+    expect(scenarios.map((s) => s.id)).toEqual([
+      "reference",
+      "void",
+      "crack",
+      "interphase",
+      "voidInterphase",
+      "voidCrackInterphase",
+    ]);
+    expect(r.target as number).toBeCloseTo(0.25 * (r.rReference as number), 9);
+    expect(scenarios[3].deltaR).toBeCloseTo(r.target as number, 6);
+    expect(scenarios[1].lostColumns).toHaveLength(scenarios[1].gapColumns);
+    expect(scenarios[0].crack).toBeNull();
+    expect(scenarios[0].spectrum).toBeUndefined();
+    expect(r.freq).toBeUndefined();
+    const withSpectra = await call("compare_scenarios", { include_spectra: true });
+    const n = (withSpectra.freq as number[]).length;
+    expect(n).toBeGreaterThan(10);
+    expect((withSpectra.scenarios as { spectrum: { re: number[] } }[])[5].spectrum.re).toHaveLength(
+      n,
+    );
+    expect(getProject()).toBe(before);
+    expect(await call("compare_scenarios", { crack_depth_percent: 120 })).toMatchObject({
+      ok: false,
+      kind: "input",
+    });
+    expect(await call("compare_scenarios", { seed: 1.5 })).toMatchObject({
       ok: false,
       kind: "input",
     });

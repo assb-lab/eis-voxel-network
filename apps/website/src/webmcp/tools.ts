@@ -14,6 +14,7 @@ import {
   edgesOf,
   hIndex,
   logFrequencies,
+  scenarioLayout,
   specValues,
   vIndex,
   validCrack,
@@ -22,6 +23,7 @@ import {
   type ModelParams,
   type ParamKey,
   type ParamSpec,
+  type ScenarioOptions,
   type Structure,
 } from "@eis/core";
 import {
@@ -40,6 +42,7 @@ import {
 } from "@eis/project";
 import type { EditorHandle } from "../editor/bus.ts";
 import { META_BY_KEY } from "../state/params.ts";
+import type { ScenarioRun } from "../worker/client.ts";
 import type { FitDone, FitRequest, SimulateRequest, SimulateResult } from "../worker/compute.ts";
 
 /*
@@ -60,6 +63,14 @@ export interface Deps {
     structure: Structure,
     params: ModelParams,
   ): { promise: Promise<Counterfactuals>; cancel: () => void };
+  /** Degradation scenarios with a matched DC increase (see scenariosAsync). */
+  scenarios(
+    structure: Structure,
+    params: ModelParams,
+    options: ScenarioOptions,
+    freq: number[],
+    lambda: number,
+  ): { promise: Promise<ScenarioRun>; cancel: () => void };
   fit(
     req: Omit<FitRequest, "type">,
     onProgress: (p: FitProgress) => void,
@@ -127,6 +138,13 @@ function bool(input: Record<string, unknown>, key: string, fallback: boolean): b
   const v = input[key];
   if (v === undefined || v === null) return fallback;
   if (typeof v !== "boolean") throw new InputError(`${key} must be true or false`);
+  return v;
+}
+
+function optNumber(input: Record<string, unknown>, key: string, fallback: number): number {
+  const v = input[key];
+  if (v === undefined || v === null) return fallback;
+  if (typeof v !== "number" || !Number.isFinite(v)) throw new InputError(`${key} must be a number`);
   return v;
 }
 
@@ -350,6 +368,95 @@ export function createTools(d: Deps): ToolDef[] {
         subsets: cf.byPresent.map((r, mask) => ({
           present: cf.mechanisms.filter((_, i) => mask & (1 << i)),
           r,
+        })),
+      };
+    },
+  );
+
+  def(
+    {
+      name: "compare_scenarios",
+      title: "Compare degradation scenarios",
+      description: `Synthetic degradation scenarios of a pressure tab, each raising the sample's DC resistance by the same amount over a reference (the tab without cracks or contact loss, full contact on both electrodes, interphases removed, charge transfer as set per electrode else the default): contact loss at the top electrode (columns grown from seeded clusters), one contiguous horizontal crack at the given depth, a top interphase (r_A = d/σ solved to the target), contact loss + interphase (contact loss aims at 1/2 of the target) and contact loss + crack + interphase (1/3 each in that order, the interphase fills the rest). Contact loss and cracks are discrete, so their count closest to the target is chosen; compare deltaR with target. The shares follow the order of addition and are not the counterfactual Shapley shares. Optionally the sample spectra (no Rs / CPE) at the tab's frequencies. Does not change the project; the app's "Degradation scenarios" dialog can add them as tabs. ${UNITS}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          tab: tabSchema,
+          increase_percent: {
+            type: "number",
+            minimum: 0,
+            maximum: 1000,
+            description: "DC resistance increase over the reference in percent (default 30)",
+          },
+          seed: {
+            type: "integer",
+            minimum: 0,
+            description: "Seed of the lost columns and crack faces (default 1)",
+          },
+          void_clusters: {
+            type: "integer",
+            minimum: 1,
+            description: "Clusters the lost columns grow from (default 3)",
+          },
+          crack_depth_percent: {
+            type: "number",
+            minimum: 0,
+            maximum: 100,
+            description: "Depth of the crack row below the top electrode in percent (default 50)",
+          },
+          include_spectra: {
+            type: "boolean",
+            description: "Include the sample spectra (default false)",
+          },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (input) => {
+      const tab = tabOf(d, input);
+      const increase = optNumber(input, "increase_percent", 30);
+      const depth = optNumber(input, "crack_depth_percent", 50);
+      const seed = optNumber(input, "seed", 1);
+      const clusters = optNumber(input, "void_clusters", 3);
+      if (!(increase >= 0 && increase <= 1000))
+        throw new InputError("increase_percent must be in [0, 1000]");
+      if (!(depth >= 0 && depth <= 100))
+        throw new InputError("crack_depth_percent must be in [0, 100]");
+      if (!Number.isInteger(seed) || seed < 0 || seed > 2 ** 31 - 1)
+        throw new InputError("seed must be an integer ≥ 0");
+      if (!Number.isInteger(clusters) || clusters < 1 || clusters > tab.structure.nx)
+        throw new InputError(`void_clusters must be an integer in [1, ${tab.structure.nx}]`);
+      const options: ScenarioOptions = {
+        increase: increase / 100,
+        seed,
+        voidClusters: clusters,
+        crackDepth: depth / 100,
+      };
+      const spectra = bool(input, "include_spectra", false);
+      const freq = spectra ? tabFrequencies(tab) : [];
+      const run = await d.scenarios(
+        tab.structure,
+        tabModelParams(tab),
+        options,
+        freq,
+        tab.drtLambda,
+      ).promise;
+      return {
+        tab: tabRef(d, tab),
+        options,
+        rReference: run.scenarios[0].r,
+        target: run.scenarios[0].target,
+        ...(spectra ? { freq } : {}),
+        scenarios: run.scenarios.map((sc, i) => ({
+          id: sc.id,
+          r: sc.r,
+          deltaR: sc.deltaR,
+          gapColumns: sc.gapColumns,
+          crackFaces: sc.crackFaces,
+          interphaseRA: sc.interphaseRA,
+          ...scenarioLayout(sc),
+          ...(spectra ? { spectrum: run.spectra[i] } : {}),
         })),
       };
     },

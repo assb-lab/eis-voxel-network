@@ -7,6 +7,7 @@ import {
   logFrequencies,
   simulate,
   specValues,
+  type Scenario,
 } from "@eis/core";
 import {
   defaultModes,
@@ -194,6 +195,59 @@ describe("the CLI computes exactly what the app computes", () => {
     const rows = csv.stdout.trim().split("\n");
     expect(rows[0]).toBe("mechanism,removeOne_Ohm,alone_Ohm,shapley_Ohm,min_Ohm,max_Ohm");
     expect(rows.slice(1).map((l) => l.split(",")[0])).toEqual(out.mechanisms);
+  });
+
+  test("scenarios: the same matched scenarios and sample spectra as the app's worker", async () => {
+    const tab = project.tabs[1];
+    const files = { "p.json": text };
+    const args = ["scenarios", "p.json", "-t", "2", "--increase", "40", "--seed", "3"];
+    const r = await run(
+      [...args, "--spectra", "--fmin", "1", "--fmax", "1e6", "--per-decade", "2"],
+      files,
+    );
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout);
+    const cache = new TaskCache();
+    const options = { increase: 0.4, seed: 3, voidClusters: 3, crackDepth: 0.5 };
+    expect(out.settings.scenario).toEqual(options);
+    const app = runTask(
+      { type: "scenarios", key: 0, structure: tab.structure, params: tabModelParams(tab), options },
+      cache,
+    ) as Scenario[];
+    expect(out.result.scenarios.map((x: { id: string }) => x.id)).toEqual(app.map((s) => s.id));
+    expect(out.result.scenarios.map((x: { r: number }) => x.r)).toEqual(app.map((s) => s.r));
+    expect(out.result.target).toBeCloseTo(0.4 * out.result.rReference, 9);
+    const freq = out.settings.frequencies;
+    expect(freq).toHaveLength(13);
+    app.forEach((sc, i) => {
+      const z = runTask(
+        {
+          type: "spectrum",
+          key: 100 + i,
+          structure: sc.structure,
+          params: sc.params,
+          freq,
+          sampleOnly: true,
+        },
+        cache,
+      ) as { re: number[]; im: number[] };
+      const got = out.result.scenarios[i];
+      expect(got.lostColumns).toHaveLength(sc.gapColumns);
+      expect(got.crack?.columns.length ?? 0).toBe(sc.crackFaces);
+      for (let k = 0; k < freq.length; k++) {
+        expect(got.spectrum.re[k]).toBeCloseTo(z.re[k], 6);
+        expect(got.spectrum.im[k]).toBeCloseTo(z.im[k], 6);
+      }
+    });
+    expect(out.result.scenarios[5].crack.row).toBe(4);
+    const csv = await run([...args, "-f", "csv", "--plain"], files);
+    const rows = csv.stdout.trim().split("\n");
+    expect(rows[0]).toBe(
+      "scenario,R_Ohm,deltaR_Ohm,target_Ohm,gapColumns,crackFaces,interphaseRA_Ohm_m2",
+    );
+    expect(rows).toHaveLength(7);
+    const bad = await run(["scenarios", "p.json", "--depth", "150"], files);
+    expect(bad.code).toBe(2);
   });
 
   test("fit-global: the app's defaults and tab mapping", async () => {

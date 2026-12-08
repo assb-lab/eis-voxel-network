@@ -153,3 +153,69 @@ test("adding a process also remembers the pressure left behind", async () => {
   setActiveProcess(source.activeProcess);
   expect(getProject().active).toBe(source.active);
 });
+
+test("degradation scenarios are added as a process of independent tabs after the source", async () => {
+  const { addVariantTabs, tabModelOptions } = await import("./project.ts");
+  const { degradationScenarios, specValues, toModelParams } = await import("@eis/core");
+  setProject(newProject());
+  addProcess();
+  const before = getProject();
+  const source = tabsOf(before, before.processes[0].id)[0];
+  const scenarios = degradationScenarios(
+    source.structure,
+    toModelParams(specValues(source.specs), tabModelOptions(source)),
+    { increase: 0.3, seed: 2 },
+  );
+  const ok = addVariantTabs(
+    source.id,
+    "Scenarios",
+    scenarios.map((sc) => ({ label: sc.id, structure: sc.structure, params: sc.params })),
+  );
+  expect(ok).toBe(true);
+  const project = getProject();
+  expect(project.processes.map((p) => p.label)).toEqual(["", "Scenarios", ""]);
+  const added = tabsOf(project, project.processes[1].id);
+  expect(added.map((t) => t.label)).toEqual(scenarios.map((sc) => sc.id));
+  expect(project.active).toBe(added[0].id);
+  for (const [i, tab] of added.entries()) {
+    expect(tab.data).toBeNull();
+    expect(tab.result).toBeNull();
+    expect(tab.pressure).toBe(source.pressure);
+    expect(tab.structure.cracks).toEqual(scenarios[i].structure.cracks);
+    expect(tab.electrodes).toEqual(scenarios[i].params.electrodes);
+    expect(tab.crack).toEqual(scenarios[i].params.crack);
+    // The tab computes the scenario's own model (without Rs / CPE).
+    const own = toModelParams(specValues(tab.specs), tabModelOptions(tab));
+    expect(own.electrodes).toEqual(scenarios[i].params.electrodes);
+  }
+  expect(added[5].structure.cracks).toBeDefined();
+  expect(added[1].electrodes!.top.mask).not.toEqual(added[0].electrodes!.top.mask);
+  // Independent of the source and of each other.
+  added[1].electrodes!.top.mask[0] = 0;
+  expect(added[0].electrodes!.top.mask[0]).toBe(1);
+  const cell = source.structure.cells[0];
+  added[1].structure.cells[0] = (cell + 1) % 3;
+  expect(added[0].structure.cells[0]).toBe(cell);
+  expect(source.structure.cells[0]).toBe(cell);
+  expect(source.electrodes).toBeUndefined();
+  const roundTrip = deserialize(serialize(project));
+  expect(roundTrip.tabs).toHaveLength(project.tabs.length);
+  expect(roundTrip.tabs.find((t) => t.label === "voidCrackInterphase")!.crack).toEqual(
+    scenarios[5].params.crack,
+  );
+
+  // No room: nothing changes.
+  const full = getProject();
+  expect(
+    addVariantTabs(
+      source.id,
+      "Too many",
+      Array.from({ length: 64 }, () => ({
+        label: "x",
+        structure: source.structure,
+        params: scenarios[0].params,
+      })),
+    ),
+  ).toBe(false);
+  expect(getProject()).toBe(full);
+});
