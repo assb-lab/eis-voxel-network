@@ -24,6 +24,7 @@ import type { SimulateResult } from "../worker/compute.ts";
 import { fitAsync, simulateAsync } from "../worker/client.ts";
 import { DataFitPanel } from "./DataFitPanel.tsx";
 import { NumInput, ParamForm } from "./ParamForm.tsx";
+import { CrackPanel } from "./CrackPanel.tsx";
 import { ElectrodePanel } from "./ElectrodePanel.tsx";
 
 function fileStem(tab: PressureTab): string {
@@ -204,6 +205,7 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
           </div>
           <p className="hint small muted">{t("current.hint")}</p>
         </section>
+        <CrackPanel tab={tab} busy={busy} />
         <ElectrodePanel tab={tab} busy={busy} />
         <ParamForm tab={tab} busy={busy} />
       </div>

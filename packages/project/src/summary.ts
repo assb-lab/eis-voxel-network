@@ -1,4 +1,4 @@
-import { contactFraction, countCells, voxelSize } from "@eis/core";
+import { DEFAULT_CRACK, contactFraction, countCells, crackStats, voxelSize } from "@eis/core";
 import {
   SUMMARY,
   effectiveEndCorrection,
@@ -32,6 +32,11 @@ export function summarizeTab(t: PressureTab, index: number) {
       autoGb: t.autoGb,
       useCpe: t.useCpe,
       endCorrection: { set: !!t.endCorrection, applied: effectiveEndCorrection(t) },
+      // Crack faces (counts are faces of the 2D cross-section) and their opening.
+      cracks: (() => {
+        const c = crackStats(t.structure);
+        return c.faces ? { ...c, ...(t.crack ?? DEFAULT_CRACK) } : null;
+      })(),
       electrodes: t.electrodes
         ? Object.fromEntries(
             (["top", "bottom"] as const).map((s) => [

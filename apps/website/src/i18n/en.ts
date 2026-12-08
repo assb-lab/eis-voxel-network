@@ -19,6 +19,17 @@ export const en = {
   "plot.permittivityHint":
     "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A) is the apparent relative permittivity of the whole cell, including electrode polarization. The DRT switch does not change it.",
   "drt.source": "DRT source",
+  "crack.title": "Cracks",
+  "crack.hint":
+    "Each cracked face adds an opening of width w in series (area-specific impedance w/(σ + jωε₀ε_r)); on a grain boundary it adds to the GB element. Like everything in the grid, a crack recurs in each of the L/H stacked copies of the representative volume.",
+  "crack.width": "Opening w",
+  "crack.eps": "ε_r",
+  "crack.sigma": "σ",
+  "crack.stats":
+    "{faces} faces: {perpendicular} across the current, {parallel} along it; projected blocking {blocking} % of the width; length {length}.",
+  "crack.note2d":
+    "Counts and lengths are of this 2D cross-section; they do not give a 3D crack area or volume fraction.",
+  "crack.clear": "Remove all cracks",
   "contact.title": "Electrode contact and interface gaps",
   "param.endCorrection": "Half-GB end correction (regular grains)",
   "param.endCorrectionOff": "Kept but not applied: {reason}",
@@ -81,6 +92,10 @@ export const en = {
   "model.electrodeTop": "Electrode (WE)",
   "model.electrodeBottom": "Electrode (CE)",
   "model.gbErase": "Erase GB",
+  "model.crack": "Crack",
+  "model.crackErase": "Erase crack",
+  "model.crackDrawHint":
+    "Cracks sit on voxel faces, independent of grain boundaries: drag along the grid lines (or outline a rectangle) to draw or erase them. Their opening is set in the Cracks panel.",
   "model.gbCell": "GB voxel (legacy)",
   "model.gbFacesHint": "Share of bulk–bulk voxel faces that carry a grain boundary",
   "model.gbDrawHint":
@@ -116,6 +131,7 @@ export const en = {
   "model.trace.void": "Void below",
   "model.trace.gb": "GB below",
   "model.trace.invert": "Invert",
+  "model.trace.midAs": "Mid lines as",
   "model.trace.apply": "Apply to grid",
   "model.trace.hint":
     "Cells are classified by the mean brightness of the image under them: darkest → void, middle → grain boundary (placed on the voxel faces), brightest → bulk.",
@@ -241,6 +257,8 @@ export const en = {
     "End correction is set but does not apply here: {reason}. It needs automatic k×k boundaries, Ny a multiple of k, no legacy GB voxels and no gap columns at the electrodes.",
   "explain.contactSide": "{side}: {rate}% in contact, δ_gap = {gap}, ε_gap = {eps}.",
   "explain.fullContact": "Both electrodes are in full contact.",
+  "explain.cracks":
+    "Cracks: {faces} faces with opening w = {w}, ε_r = {eps}, σ = {sigma} S/m, each in series with the branch across it. Like the rest of the grid, the cracks recur in each of the {series} stacked copies, so they stand for a crack population, not for one crack through the real sample.",
   "explain.contactNote":
     "Interface gaps are added in physical units and do not scale with L. Voids drawn next to an electrode, in contrast, are repeated in every copy in series; use the contact mask for a real interface.",
   "explain.elements": "3. Elements (current values)",
@@ -252,6 +270,7 @@ export const en = {
   "explain.el.legacyCross": "Legacy GB voxel, across",
   "explain.el.legacyAlong": "Legacy GB voxel, along",
   "explain.el.gapTop": "Top interface gap (C, per column)",
+  "explain.el.crack": "Crack opening (R‖C, per face)",
   "explain.el.gapBottom": "Bottom interface gap (C, per column)",
   "explain.elementsNote":
     "R = L/(σA), C = ε₀ε_r A/L. Values are in grid units; in the sample they become R·S and C/S. * Gaps are already physical. f_c = σ/(2πε₀ε_r) does not depend on the size. A link between two voxels is the series of their half elements, plus one GB element when it crosses a boundary face.",

@@ -1,6 +1,15 @@
 import type { ParamKey } from "./fit.ts";
 import { symmetricEigen, zeros } from "./linalg.ts";
-import { EPS0, GB, hasGaps, type ElectrodeContacts, type Structure } from "./model.ts";
+import { anyFace } from "./edges.ts";
+import {
+  DEFAULT_CRACK,
+  EPS0,
+  GB,
+  hasGaps,
+  type CrackProps,
+  type ElectrodeContacts,
+  type Structure,
+} from "./model.ts";
 
 /*
  * Parameter combinations the impedance cannot resolve.
@@ -10,7 +19,9 @@ import { EPS0, GB, hasGaps, type ElectrodeContacts, type Structure } from "./mod
  * - (D_p, δ) → b·(D_p, δ): every element scales as 1/b and the grid-to-sample factor as b.
  * - (L, A) → c·(L, A): the sample impedance depends on L/A only.
  * Combining the first two, (D_p, σ_GB, ε_GB) is invariant as well. Legacy GB voxels
- * break the δ invariances (their along-layer cross-section is δ·d).
+ * break the δ invariances (their along-layer cross-section is δ·d). Open cracks
+ * break the two D_p invariances: a crack face w/[d²(σ + iωε₀ε)] keeps its own w,
+ * so in the sample it scales as 1/D_p (more crack layers in L at a smaller voxel).
  */
 
 export interface InvariantGroup {
@@ -29,14 +40,16 @@ const GROUPS: (InvariantGroup & { faceGbOnly: boolean })[] = [
 export function structuralDegeneracies(
   free: readonly ParamKey[],
   s: Structure,
-  opts?: { electrodes?: ElectrodeContacts },
+  opts?: { electrodes?: ElectrodeContacts; crack?: CrackProps },
 ): InvariantGroup[] {
   const legacy = s.cells.includes(GB);
   const fixedGap = hasGaps(opts?.electrodes);
+  const cracks = anyFace(s.cracks) && (opts?.crack ?? DEFAULT_CRACK).width > 0;
   return GROUPS.filter(
     (g) =>
       !(g.faceGbOnly && legacy) &&
       !(g.id === "sampleScale" && fixedGap) &&
+      !(cracks && g.keys.includes("particleSize")) &&
       g.keys.every((k) => free.includes(k)),
   ).map(({ id, keys }) => ({ id, keys }));
 }

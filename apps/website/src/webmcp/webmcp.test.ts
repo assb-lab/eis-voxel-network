@@ -1,4 +1,5 @@
 import {
+  anyFace,
   copyEdges,
   edgesOf,
   generateGrains,
@@ -38,14 +39,15 @@ function editorStub() {
       commit: (next) => {
         past.push(structure);
         future.length = 0;
-        set(
-          withVoidBoundaries({
-            nx: structure.nx,
-            ny: structure.ny,
-            cells: next.cells ?? Uint8Array.from(structure.cells),
-            edges: next.edges ?? copyEdges(edgesOf(structure)),
-          }),
-        );
+        const s: Structure = {
+          nx: structure.nx,
+          ny: structure.ny,
+          cells: next.cells ?? Uint8Array.from(structure.cells),
+          edges: next.edges ?? copyEdges(edgesOf(structure)),
+        };
+        const cracks = next.cracks ?? structure.cracks;
+        if (anyFace(cracks)) s.cracks = copyEdges(cracks!);
+        set(withVoidBoundaries(s));
       },
       undo: () => {
         const prev = past.pop();
@@ -138,6 +140,7 @@ describe("registration", () => {
         "redo_voxels",
         "run_fit",
         "run_simulation",
+        "set_crack_properties",
         "set_parameters",
         "undo_voxels",
         "update_voxels",
@@ -172,7 +175,7 @@ describe("registration", () => {
     };
     expect(() => registerWebMcp(deps, mc)).not.toThrow();
     await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(10);
+    expect(warn).toHaveBeenCalledTimes(11);
     warn.mockRestore();
   });
 });
@@ -286,6 +289,62 @@ describe("changing", () => {
     expect(findTab(getProject(), target.id).structure).toBe(before);
     const again = await call("undo_voxels", { tab: target.id });
     expect(again).toMatchObject({ ok: true, undone: false });
+  });
+
+  test("cracks are drawn through the editor, change the spectrum and can be undone", async () => {
+    const tab = getProject().tabs[0];
+    const before = tab.structure;
+    const lowest = async () => {
+      const m = (await call("get_impedance")).model as { re: number[]; im: number[] };
+      return Math.hypot(m.re.at(-1)!, m.im.at(-1)!);
+    };
+    const z0 = await lowest();
+    const bad = await call("update_voxels", {
+      crack_faces: [{ x: 0, y: 8, side: "down", crack: true }],
+    });
+    expect(bad).toMatchObject({ ok: false, kind: "input" });
+    // A crack across the whole width between rows 3 and 4.
+    const faces = Array.from({ length: 9 }, (_, x) => ({ x, y: 3, side: "down", crack: true }));
+    const r = await call("update_voxels", { crack_faces: faces });
+    expect(r).toMatchObject({
+      ok: true,
+      changedCells: 0,
+      changedFaces: 0,
+      changedCracks: 9,
+      cracks: { faces: 9, perpendicular: 9, parallel: 0, projectedBlocking: 1 },
+    });
+    const after = findTab(getProject(), tab.id).structure;
+    expect(after.cracks?.v.reduce((n, v) => n + v, 0)).toBe(9);
+    // The grain boundaries are untouched.
+    expect(edgesOf(after)).toEqual(edgesOf(before));
+    const st = (await call("get_active_tab", { include_structure: true })).structure as {
+      crackFaces: string;
+    };
+    expect(st.crackFaces.split("").filter((c) => c === "1")).toHaveLength(9);
+    // An empty crack across the cell adds a small capacitance in series: |Z| rises at 0.1 Hz.
+    expect(await lowest()).toBeGreaterThan(z0 * 2);
+    const u = await call("undo_voxels");
+    expect(u).toMatchObject({ ok: true, undone: true });
+    expect(findTab(getProject(), tab.id).structure).toBe(before);
+  });
+
+  test("crack properties are validated, previous values returned and the fit cleared", async () => {
+    const id = getProject().tabs[0].id;
+    updateTab(id, { result: { chi2: 1 } as never });
+    const bad = await call("set_crack_properties", { eps: 0 });
+    expect(bad).toMatchObject({ ok: false, kind: "input" });
+    expect(getProject().tabs[0].result).not.toBeNull();
+    const r = await call("set_crack_properties", { width: 5e-9, sigma: 1e-6 });
+    expect(r).toMatchObject({
+      ok: true,
+      previous: { width: 1e-6, eps: 1, sigma: 0 },
+      current: { width: 5e-9, eps: 1, sigma: 1e-6 },
+    });
+    const tab = getProject().tabs[0];
+    expect(tab.crack).toEqual({ width: 5e-9, eps: 1, sigma: 1e-6 });
+    expect(tab.result).toBeNull();
+    const s = await call("get_active_tab");
+    expect((s.tab as { model: { cracks: unknown } }).model.cracks).toBeNull();
   });
 
   test("errors are values, never exceptions", async () => {

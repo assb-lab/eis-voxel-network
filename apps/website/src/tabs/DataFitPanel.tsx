@@ -301,6 +301,7 @@ export function DataFitPanel({
                 useCpe: prev.useCpe,
                 // The fitted values belong to the same circuit, so copy its options too.
                 endCorrection: prev.endCorrection,
+                crack: prev.crack && { ...prev.crack },
                 electrodes:
                   prev.electrodes &&
                   resizeContacts(structuredClone(prev.electrodes), tab.structure.nx),

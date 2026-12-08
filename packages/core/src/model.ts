@@ -20,6 +20,75 @@ export interface Structure {
    * h[y·(nx−1)+x] separates (x, y)|(x+1, y), v[y·nx+x] separates (x, y)|(x, y+1).
    */
   edges?: Edges;
+  /**
+   * Cracks on voxel faces, independent of the grain boundaries (same indexing
+   * as `edges`). A cracked face adds a thin opening of width `CrackProps.width`
+   * in series with the branch across it (and with a GB element on the same face).
+   */
+  cracks?: Edges;
+}
+
+/**
+ * The opening of the cracks of a structure: area-specific impedance
+ * zA = width / (σ + jωε₀ε_r) [Ω m²] per cracked face (thin-layer approximation,
+ * outside the voxel thickness like a GB element).
+ */
+export interface CrackProps {
+  /** Opening width w [m]; 0 is the no-crack limit. */
+  width: number;
+  /** Relative permittivity of the filling (1 for an empty crack). */
+  eps: number;
+  /** Conductivity of the filling [S/m] (0 for an empty crack). */
+  sigma: number;
+}
+
+/** An empty 1 µm opening. */
+export const DEFAULT_CRACK: CrackProps = { width: 1e-6, eps: 1, sigma: 0 };
+
+export function validCrack(c: unknown): c is CrackProps {
+  if (!c || typeof c !== "object") return false;
+  const v = c as CrackProps;
+  return (
+    Number.isFinite(v.width) &&
+    v.width >= 0 &&
+    Number.isFinite(v.eps) &&
+    v.eps > 0 &&
+    Number.isFinite(v.sigma) &&
+    v.sigma >= 0
+  );
+}
+
+/**
+ * Crack faces of a structure: in total, perpendicular to the current (faces
+ * between rows, which block it) and parallel to it (faces between columns), and
+ * the projected blocking fraction: the share of columns crossed by at least one
+ * perpendicular crack face. A 2D cross-section; it says nothing directly about a
+ * 3D crack area or volume fraction.
+ */
+export function crackStats(s: Structure): {
+  faces: number;
+  perpendicular: number;
+  parallel: number;
+  projectedBlocking: number;
+} {
+  const c = s.cracks;
+  if (!c) return { faces: 0, perpendicular: 0, parallel: 0, projectedBlocking: 0 };
+  let parallel = 0;
+  for (const v of c.h) parallel += v;
+  let perpendicular = 0;
+  let blocked = 0;
+  for (let x = 0; x < s.nx; x++) {
+    let col = 0;
+    for (let y = 0; y + 1 < s.ny; y++) col += c.v[y * s.nx + x];
+    perpendicular += col;
+    if (col) blocked++;
+  }
+  return {
+    faces: parallel + perpendicular,
+    perpendicular,
+    parallel,
+    projectedBlocking: s.nx ? blocked / s.nx : 0,
+  };
 }
 
 export interface Edges {
@@ -69,6 +138,8 @@ export interface ModelParams {
   /** Add a half GB at each bulk end face of a complete regular-grain stack. */
   endCorrection?: boolean;
   electrodes?: ElectrodeContacts;
+  /** Opening of the structure's crack faces (DEFAULT_CRACK when absent). */
+  crack?: CrackProps;
   /** Bulk (grain interior) conductivity [S/m]. */
   sigmaBulk: number;
   /** Bulk relative permittivity [-]. */

@@ -58,6 +58,7 @@ export interface Palette {
   muted: string;
   bg: string;
   accent: string;
+  crack: string;
 }
 
 export function themePalette(): Palette {
@@ -71,7 +72,36 @@ export function themePalette(): Palette {
     muted: cssVar("--text-muted", "#5f6b7a"),
     bg: cssVar("--surface", "#ffffff"),
     accent: cssVar("--accent", "#2563eb"),
+    crack: cssVar("--crack", "#9f1239"),
   };
+}
+
+/**
+ * Zigzag polylines along the cracked faces (grid origin gx, gy; cell size cs),
+ * as "x,y x,y …" point lists: a crack reads apart from a straight GB line.
+ */
+export function crackLines(s: Structure, gx: number, gy: number, cs: number): number[][] {
+  const c = s.cracks;
+  if (!c) return [];
+  const amp = cs * 0.14;
+  const zigzag = (x0: number, y0: number, dx: number, dy: number) => {
+    // Four segments along the face, alternating across it.
+    const pts: number[] = [];
+    for (let i = 0; i <= 4; i++) {
+      const off = i === 0 || i === 4 ? 0 : i % 2 ? amp : -amp;
+      pts.push(x0 + (dx * i) / 4 + (dy ? off : 0), y0 + (dy * i) / 4 + (dx ? off : 0));
+    }
+    return pts;
+  };
+  const out: number[][] = [];
+  for (let y = 0; y < s.ny; y++)
+    for (let x = 0; x < s.nx; x++) {
+      if (x + 1 < s.nx && c.h[y * (s.nx - 1) + x])
+        out.push(zigzag(gx + (x + 1) * cs, gy + y * cs, 0, cs));
+      if (y + 1 < s.ny && c.v[y * s.nx + x])
+        out.push(zigzag(gx + x * cs, gy + (y + 1) * cs, cs, 0));
+    }
+  return out;
 }
 
 /** Magma-like colour map for current density (0–1). */
@@ -249,6 +279,23 @@ export function drawModel(
   ctx.globalAlpha = 0.35;
   ctx.stroke(inactive);
   ctx.restore();
+
+  // Cracks on faces (drawn over the grain boundaries they may share a face with).
+  const cracks = crackLines(s, gx, gy, cs);
+  if (cracks.length) {
+    const path = new Path2D();
+    for (const pts of cracks) {
+      path.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
+    }
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.lineWidth = Math.max(1.5, cs * 0.12);
+    ctx.strokeStyle = p.crack;
+    ctx.stroke(path);
+    ctx.restore();
+  }
 
   if (o.imageInFront) drawImage();
 

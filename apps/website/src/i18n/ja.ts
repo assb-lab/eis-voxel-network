@@ -22,6 +22,16 @@ export const ja: Record<MessageKey, string> = {
   "plot.permittivityHint":
     "ε′(f) = −Im(Z)/(ω|Z|²) · L/(ε₀A)。全セルから換算した見かけの比誘電率で、電極分極も含みます。DRT の切替では変わりません。",
   "drt.source": "DRT の対象",
+  "crack.title": "クラック",
+  "crack.hint":
+    "クラックのある面ごとに、幅 w の開口を直列に加えます（面積比インピーダンス w/(σ + jωε₀ε_r)）。粒界の面では粒界素子に足し合わせます。グリッド内のほかの要素と同じく、クラックも代表体積を直列に積んだ L/H 段のそれぞれに繰り返して現れる扱いです。",
+  "crack.width": "開口 w",
+  "crack.eps": "ε_r",
+  "crack.sigma": "σ",
+  "crack.stats":
+    "{faces} 面（電流を横切る向き {perpendicular}、沿う向き {parallel}）。幅方向の投影遮断率 {blocking} %、長さ {length}。",
+  "crack.note2d": "面数と長さは 2D 断面のものです。3D のクラック面積や体積率を直接は表しません。",
+  "crack.clear": "クラックをすべて消す",
   "contact.title": "電極の接触と界面空隙",
   "param.endCorrection": "端面半粒界補正（規則粒子）",
   "param.endCorrectionOff": "設定は保持していますが無効です: {reason}",
@@ -84,6 +94,10 @@ export const ja: Record<MessageKey, string> = {
   "model.electrodeTop": "電極 (WE)",
   "model.electrodeBottom": "電極 (CE)",
   "model.gbErase": "粒界消去",
+  "model.crack": "クラック",
+  "model.crackErase": "クラック消去",
+  "model.crackDrawHint":
+    "クラックは粒界とは別に voxel 間の面に置きます。グリッド線に沿ってドラッグ（または矩形で囲む）と描画・消去できます。開口の値は「クラック」パネルで設定します。",
   "model.gbCell": "粒界セル（旧）",
   "model.gbFacesHint": "Bulk 同士が接する voxel 境界のうち粒界の割合",
   "model.gbDrawHint":
@@ -119,6 +133,7 @@ export const ja: Record<MessageKey, string> = {
   "model.trace.void": "Void しきい値",
   "model.trace.gb": "粒界しきい値",
   "model.trace.invert": "反転",
+  "model.trace.midAs": "中間輝度の線",
   "model.trace.apply": "グリッドに適用",
   "model.trace.hint":
     "各セル下の画像の平均輝度で分類します: 最も暗い → Void、中間 → 粒界（voxel 間の境界に配置）、明るい → バルク。",
@@ -240,6 +255,8 @@ export const ja: Record<MessageKey, string> = {
     "端面補正は設定されていますが、適用されていません（{reason}）。k×k の自動粒界、N_y が k の倍数、旧 GB セルがないこと、電極に非接触の列がないことが必要です。",
   "explain.contactSide": "{side}: 接触率 {rate}%、δ_gap = {gap}、ε_gap = {eps}。",
   "explain.fullContact": "上下の電極とも全面接触です。",
+  "explain.cracks":
+    "クラック: {faces} 面。開口 w = {w}、ε_r = {eps}、σ = {sigma} S/m で、それぞれの面を横切る枝に直列に入ります。グリッドのほかの要素と同じく、積み重ねた {series} 段のそれぞれに繰り返して現れるので、実試料を貫く 1 本のクラックではなく、クラックの分布を表します。",
   "explain.contactNote":
     "界面ギャップは物理単位で加えるので、L に比例しません。一方、電極の近くに描いた Void は、直列の各段に繰り返されます。実際の界面空隙は接触マスクで表してください。",
   "explain.elements": "3. 素子（現在の値）",
@@ -251,6 +268,7 @@ export const ja: Record<MessageKey, string> = {
   "explain.el.legacyCross": "旧 GB セル（横切る）",
   "explain.el.legacyAlong": "旧 GB セル（沿う）",
   "explain.el.gapTop": "上面の界面ギャップ（C、1 列あたり）",
+  "explain.el.crack": "クラックの開口（R‖C、1 面あたり）",
   "explain.el.gapBottom": "下面の界面ギャップ（C、1 列あたり）",
   "explain.elementsNote":
     "R = L/(σA)、C = ε₀ε_r A/L。値はグリッドの単位で、試料では R·S、C/S になります（* のギャップは物理単位）。f_c = σ/(2πε₀ε_r) は寸法によりません。隣り合う 2 つの voxel をつなぐ枝は、両側の半 voxel の直列で、粒界のある面を横切るときだけ粒界素子が 1 つ加わります。",

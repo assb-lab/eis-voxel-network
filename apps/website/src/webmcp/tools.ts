@@ -3,12 +3,17 @@ import {
   PARAM_KEYS,
   VOID,
   BULK,
+  DEFAULT_CRACK,
+  anyFace,
   copyEdges,
+  crackStats,
+  cracksOf,
   edgesOf,
   hIndex,
   logFrequencies,
   specValues,
   vIndex,
+  validCrack,
   type FitProgress,
   type ParamKey,
   type ParamSpec,
@@ -205,7 +210,7 @@ export function createTools(d: Deps): ToolDef[] {
     {
       name: "get_active_tab",
       title: "Get pressure tab",
-      description: `Details of one pressure tab (default: the active one). With include_structure, also the voxel grid: cells as a string of nx·ny characters row by row from the top (WE) electrode ("0" bulk, "2" void, "1" legacy GB voxel) and grain-boundary faces ("1" = boundary; first the (nx−1)·ny faces right of each voxel row by row, then the nx·(ny−1) faces below). Read-only. ${UNITS}`,
+      description: `Details of one pressure tab (default: the active one). With include_structure, also the voxel grid: cells as a string of nx·ny characters row by row from the top (WE) electrode ("0" bulk, "2" void, "1" legacy GB voxel) and grain-boundary faces ("1" = boundary; first the (nx−1)·ny faces right of each voxel row by row, then the nx·(ny−1) faces below), and crackFaces in the same order when the tab has cracks. Read-only. ${UNITS}`,
       inputSchema: {
         type: "object",
         properties: {
@@ -228,6 +233,9 @@ export function createTools(d: Deps): ToolDef[] {
           ny: tab.structure.ny,
           cells: Array.from(tab.structure.cells).join(""),
           gbFaces: [...e.h, ...e.v].join(""),
+          ...(anyFace(tab.structure.cracks)
+            ? { crackFaces: [...tab.structure.cracks!.h, ...tab.structure.cracks!.v].join("") }
+            : {}),
         };
       }
       return out;
@@ -399,6 +407,40 @@ export function createTools(d: Deps): ToolDef[] {
 
   def(
     {
+      name: "set_crack_properties",
+      title: "Set crack properties",
+      description:
+        "Set the opening of a pressure tab's crack faces: width w [m] (0 = no-crack limit), relative permittivity eps of the filling and its conductivity sigma [S/m] (0 = empty crack). Each cracked face adds w/(sigma + jωε₀·eps) per face area in series. Clears the tab's stored fit. Returns the previous and new values.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          tab: tabSchema,
+          width: { type: "number", minimum: 0 },
+          eps: { type: "number", exclusiveMinimum: 0 },
+          sigma: { type: "number", minimum: 0 },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async (input) => {
+      const tab = tabOf(d, input);
+      const previous = tab.crack ?? DEFAULT_CRACK;
+      const next = { ...previous };
+      for (const k of ["width", "eps", "sigma"] as const) {
+        const v = input[k];
+        if (v === undefined) continue;
+        if (typeof v !== "number") throw new InputError(`${k} must be a number`);
+        next[k] = v;
+      }
+      if (!validCrack(next)) throw new InputError("Need width ≥ 0, eps > 0 and sigma ≥ 0");
+      d.updateTab(tab.id, () => ({ crack: next }));
+      return { tab: tabRef(d, tab), previous, current: next };
+    },
+  );
+
+  def(
+    {
       name: "run_fit",
       title: "Run fit",
       description:
@@ -453,7 +495,7 @@ export function createTools(d: Deps): ToolDef[] {
       name: "update_voxels",
       title: "Edit voxels",
       description:
-        'Edit the voxel grid of a pressure tab through its model editor (the tab is opened): set cells to "bulk" or "void" (x = column from the left, y = row from the top / WE electrode, both from 0), fill a rectangle, and set or clear grain boundaries on voxel faces ("right" = between (x, y) and (x+1, y), "down" = between (x, y) and (x, y+1)). Applied as one editor step: Undo in the app (or undo_voxels) reverts it, the "GB around voids" rule applies when it is on, and the stored fit is cleared.',
+        'Edit the voxel grid of a pressure tab through its model editor (the tab is opened): set cells to "bulk" or "void" (x = column from the left, y = row from the top / WE electrode, both from 0), fill a rectangle, set or clear grain boundaries on voxel faces ("right" = between (x, y) and (x+1, y), "down" = between (x, y) and (x, y+1)), and set or clear cracks on faces (independent of the grain boundaries; their opening is set with set_crack_properties). Applied as one editor step: Undo in the app (or undo_voxels) reverts it, the "GB around voids" rule applies when it is on, and the stored fit is cleared.',
       inputSchema: {
         type: "object",
         properties: {
@@ -500,6 +542,21 @@ export function createTools(d: Deps): ToolDef[] {
               additionalProperties: false,
             },
           },
+          crack_faces: {
+            type: "array",
+            maxItems: 18432,
+            items: {
+              type: "object",
+              properties: {
+                x: { type: "integer", minimum: 0 },
+                y: { type: "integer", minimum: 0 },
+                side: { enum: ["right", "down"] },
+                crack: { type: "boolean" },
+              },
+              required: ["x", "y", "side", "crack"],
+              additionalProperties: false,
+            },
+          },
         },
         additionalProperties: false,
       },
@@ -532,14 +589,18 @@ export function createTools(d: Deps): ToolDef[] {
       const rect = input.rect as Record<string, unknown> | undefined;
       const r = rect && { a: at(rect.x0, rect.y0), b: at(rect.x1, rect.y1), type: kind(rect.type) };
       const cells = list("cells", nx * ny).map((c) => ({ p: at(c.x, c.y), type: kind(c.type) }));
-      const faces = list("gb_faces", 2 * nx * ny).map((f) => {
-        const [x, y] = at(f.x, f.y);
-        if (f.side === "right" ? x >= nx - 1 : f.side === "down" ? y >= ny - 1 : true)
-          throw new InputError(`No ${String(f.side)} face at (${x}, ${y})`);
-        if (typeof f.boundary !== "boolean") throw new InputError("boundary must be true or false");
-        return { x, y, side: f.side as "right" | "down", on: f.boundary };
-      });
-      if (!r && !cells.length && !faces.length) throw new InputError("Nothing to edit");
+      const faceList = (key: string, flag: string) =>
+        list(key, 2 * nx * ny).map((f) => {
+          const [x, y] = at(f.x, f.y);
+          if (f.side === "right" ? x >= nx - 1 : f.side === "down" ? y >= ny - 1 : true)
+            throw new InputError(`No ${String(f.side)} face at (${x}, ${y})`);
+          if (typeof f[flag] !== "boolean") throw new InputError(`${flag} must be true or false`);
+          return { x, y, side: f.side as "right" | "down", on: f[flag] as boolean };
+        });
+      const faces = faceList("gb_faces", "boundary");
+      const crackFaces = faceList("crack_faces", "crack");
+      if (!r && !cells.length && !faces.length && !crackFaces.length)
+        throw new InputError("Nothing to edit");
 
       const h = await openEditor(d, tab);
       checkEditor(d, tab, h, options?.signal);
@@ -555,24 +616,33 @@ export function createTools(d: Deps): ToolDef[] {
           for (let x = Math.min(r.a[0], r.b[0]); x <= Math.max(r.a[0], r.b[0]); x++)
             next[y * nx + x] = r.type;
       for (const c of cells) next[c.p[1] * nx + c.p[0]] = c.type;
-      for (const f of faces) {
-        if (f.side === "right") edges.h[hIndex(nx, f.x, f.y)] = +f.on;
-        else edges.v[vIndex(nx, f.x, f.y)] = +f.on;
-      }
+      const cracks = copyEdges(cracksOf(s));
+      const setFace = (e: typeof edges, f: { x: number; y: number; side: string; on: boolean }) => {
+        if (f.side === "right") e.h[hIndex(nx, f.x, f.y)] = +f.on;
+        else e.v[vIndex(nx, f.x, f.y)] = +f.on;
+      };
+      for (const f of faces) setFace(edges, f);
+      for (const f of crackFaces) setFace(cracks, f);
+      const beforeCracks = cracksOf(s);
+      const changedCracks =
+        cracks.h.reduce((n, v, i) => n + +(v !== beforeCracks.h[i]), 0) +
+        cracks.v.reduce((n, v, i) => n + +(v !== beforeCracks.v[i]), 0);
       const changedCells = next.reduce((n, v, i) => n + +(v !== s.cells[i]), 0);
       const before = edgesOf(s);
       const changedFaces =
         edges.h.reduce((n, v, i) => n + +(v !== before.h[i]), 0) +
         edges.v.reduce((n, v, i) => n + +(v !== before.v[i]), 0);
-      if (!changedCells && !changedFaces)
-        return { tab: tabRef(d, tab), changedCells: 0, changedFaces: 0 };
-      h.commit({ cells: next, edges });
+      if (!changedCells && !changedFaces && !changedCracks)
+        return { tab: tabRef(d, tab), changedCells: 0, changedFaces: 0, changedCracks: 0 };
+      h.commit({ cells: next, edges, cracks });
       const after = await d.editor(tab.id, (e) => e.structure !== s);
       const now = findTab(d.getProject(), tab.id);
       return {
         tab: tabRef(d, tab),
         changedCells,
         changedFaces,
+        changedCracks,
+        cracks: crackStats(after.structure),
         cells: summarizeTab(now, d.getProject().tabs.indexOf(now)).grid.cells,
         // The editor may add or remove boundaries around voids ("GB around voids").
         appliedFaceChanges:

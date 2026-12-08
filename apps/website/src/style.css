@@ -21,6 +21,7 @@
   --cell-gb: #e69138;
   --cell-void: #f4f4f4;
   --cell-void-edge: #b9c0c9;
+  --crack: #9f1239;
   --electrode: #8a939e;
 
   /* Plot ink (screen); exports always use black on white */
@@ -53,6 +54,7 @@
     --overlay: rgba(0, 0, 0, 0.6);
     --cell-void: #2a323c;
     --cell-void-edge: #4b5866;
+    --crack: #fb7185;
     --electrode: #6b7682;
     --plot-ink: #e6ebf1;
     --plot-bg: #161d25;
@@ -76,6 +78,7 @@
   --overlay: rgba(0, 0, 0, 0.6);
   --cell-void: #2a323c;
   --cell-void-edge: #4b5866;
+  --crack: #fb7185;
   --electrode: #6b7682;
   --plot-ink: #e6ebf1;
   --plot-bg: #161d25;
@@ -967,6 +970,16 @@ input.invalid {
   border: 1px dashed var(--border);
 }
 
+.swatch-crack {
+  background: linear-gradient(
+    90deg,
+    transparent 42%,
+    var(--crack) 42%,
+    var(--crack) 58%,
+    transparent 58%
+  );
+  border: 1px dashed var(--border);
+}
 .swatch-erase {
   background: linear-gradient(
     45deg,

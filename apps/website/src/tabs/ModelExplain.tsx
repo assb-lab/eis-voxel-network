@@ -12,7 +12,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useT } from "../i18n/index.ts";
 import { Rich } from "../lib/Rich.tsx";
 import { formatSi } from "../plot/ticks.ts";
-import type { PressureTab } from "../state/project.ts";
+import { tabModelOptions, type PressureTab } from "../state/project.ts";
 
 type T = ReturnType<typeof useT>;
 
@@ -196,11 +196,9 @@ function Row({ k, v }: { k: string; v: string }) {
 /** Dialog that explains the voxel model with the numbers of the open tab. */
 export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () => void }) {
   const t = useT();
+  // The setting as stored: the explanation says when and why it does not apply.
   const params = toModelParams(specValues(tab.specs), {
-    cellsPerParticle: tab.cellsPerParticle,
-    autoGb: tab.autoGb,
-    useCpe: tab.useCpe,
-    electrodes: tab.electrodes,
+    ...tabModelOptions(tab),
     endCorrection: tab.endCorrection,
   });
   const key = JSON.stringify(params);
@@ -315,6 +313,17 @@ export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () =
             {t("explain.ends")} {grains}
           </li>
           <li>{endText}</li>
+          {m.cracks && (
+            <li>
+              {t("explain.cracks", {
+                faces: m.cracks.faces,
+                w: len(m.cracks.width),
+                eps: String(m.cracks.eps),
+                sigma: String(m.cracks.sigma),
+                series: count(m.series),
+              })}
+            </li>
+          )}
           <li>
             {m.contacts
               ? m.contacts

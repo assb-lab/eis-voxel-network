@@ -1,12 +1,15 @@
 import { edgesOf, hIndex, vIndex } from "./edges.ts";
 import {
   BULK,
+  DEFAULT_CRACK,
   EPS0,
   VOID,
   canCorrectEnds,
   contactFraction,
   countCells,
+  crackStats,
   voxelSize,
+  type CrackProps,
   type ModelParams,
   type Structure,
 } from "./model.ts";
@@ -26,7 +29,8 @@ export type ElementId =
   | "legacyCross"
   | "legacyAlong"
   | "gapTop"
-  | "gapBottom";
+  | "gapBottom"
+  | "crack";
 
 export interface ElementInfo {
   id: ElementId;
@@ -72,6 +76,8 @@ export interface ModelDescription {
   /** Grains stacked between the electrodes with automatic k×k boundaries (ny/k), else null. */
   grainsAcross: number | null;
   endCorrection: "on" | "off" | "blocked";
+  /** Crack faces and their opening (null without cracks). */
+  cracks: (ReturnType<typeof crackStats> & CrackProps) | null;
   contacts: ContactInfo[] | null;
   elements: ElementInfo[];
 }
@@ -123,6 +129,10 @@ export function describeModel(s: Structure, p: ModelParams): ModelDescription {
   ];
   const end = p.endCorrection ? (canCorrectEnds(s, p) ? "on" : "blocked") : "off";
   if (end === "on") elements.push(element("gbEnd", p.delta / 2, d * d, p.sigmaGb, p.epsGb));
+  const stats = crackStats(s);
+  const crack = p.crack ?? DEFAULT_CRACK;
+  if (stats.faces && crack.width > 0)
+    elements.push(element("crack", crack.width, d * d, crack.sigma, crack.eps));
   if (counts.gb > 0)
     elements.push(
       element("legacyCross", p.delta / 2, d * d, p.sigmaGb, p.epsGb),
@@ -156,6 +166,7 @@ export function describeModel(s: Structure, p: ModelParams): ModelDescription {
     faces,
     grainsAcross: p.autoGb ? s.ny / k : null,
     endCorrection: end,
+    cracks: stats.faces ? { ...stats, ...crack } : null,
     contacts,
     elements,
   };

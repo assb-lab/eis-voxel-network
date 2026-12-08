@@ -1,7 +1,8 @@
 import { ComplexBand } from "./band.ts";
-import { hasBoundary } from "./edges.ts";
+import { hasBoundary, hasCrack } from "./edges.ts";
 import {
   BULK,
+  DEFAULT_CRACK,
   EPS0,
   GB,
   VOID,
@@ -18,7 +19,7 @@ import {
  * one node per voxel centre; the branch between two neighbouring nodes is the
  * series connection of the two half-voxel elements (plus a δ-thick grain
  * boundary when the voxels belong to different particles, or on a flagged
- * bulk–void face). Each element is an
+ * bulk–void face, and the opening of a crack on a cracked face). Each element is an
  * RC element with R = L/(σ a) and C = ε a / L; voids are pure capacitors
  * (Eckhardt et al., ACS Appl. Mater. Interfaces 2022).
  *
@@ -36,7 +37,8 @@ const K_GB_IFACE = 4; // implicit particle boundary: L = δ, a = d²
 const K_GAP_TOP = 5;
 const K_GAP_BOTTOM = 6;
 const K_GB_END = 7; // representative-volume end correction only: L = δ/2
-const N_KINDS = 8;
+const K_CRACK = 8; // crack opening on a face: L = w, a = d² (thin layer, in series)
+const N_KINDS = 9;
 
 export interface Network {
   nx: number;
@@ -150,6 +152,9 @@ export function buildNetwork(
       kinds.push(K_GB_IFACE);
       gbLinks++;
     }
+    // A crack adds its opening in series; on a GB face the GB element stays
+    // (the boundary material on both sides of the opening).
+    if (hasCrack(s, x1, y1, x2, y2)) kinds.push(K_CRACK);
     la.push(index[y1 * nx + x1]);
     lb.push(index[y2 * nx + x2]);
     lc.push(classOf(kinds));
@@ -245,6 +250,9 @@ function elementValues(
   set(K_VOID, d / 2, a, 0, p.epsVoid);
   set(K_GB_IFACE, p.delta, a, p.sigmaGb, p.epsGb);
   set(K_GB_END, p.delta / 2, a, p.sigmaGb, p.epsGb);
+  // Width 0 is the no-crack limit: the element stays a short circuit (r = c = 0).
+  const crack = p.crack ?? DEFAULT_CRACK;
+  if (crack.width > 0) set(K_CRACK, crack.width, a, crack.sigma, crack.eps);
   if (idealGb) {
     const tiny = 1e-12 * r[K_BULK];
     r[K_GB_CROSS] = r[K_GB_IFACE] = tiny;

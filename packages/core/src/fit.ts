@@ -5,7 +5,7 @@ import {
   type Identifiability,
 } from "./identifiability.ts";
 import { levenbergMarquardt, runLm, runLmAsync, type LmGenerator, type LmOutcome } from "./lm.ts";
-import type { ElectrodeContacts, ModelParams, Structure } from "./model.ts";
+import type { CrackProps, ElectrodeContacts, ModelParams, Structure } from "./model.ts";
 import { buildNetwork, totalImpedance } from "./solver.ts";
 
 /** Numeric model parameters that can be fitted. */
@@ -38,6 +38,8 @@ export type ParamSpecs = Record<ParamKey, ParamSpec>;
 
 export interface ModelOptions {
   endCorrection?: boolean;
+  /** Opening of the crack faces (DEFAULT_CRACK when absent). */
+  crack?: CrackProps;
   electrodes?: ElectrodeContacts;
   cellsPerParticle: number;
   autoGb: boolean;
@@ -101,6 +103,7 @@ export function toModelParams(values: Record<ParamKey, number>, opts: ModelOptio
     autoGb: opts.autoGb,
     ...(opts.electrodes ? { electrodes: opts.electrodes } : {}),
     ...(opts.endCorrection ? { endCorrection: true } : {}),
+    ...(opts.crack ? { crack: opts.crack } : {}),
   };
 }
 
