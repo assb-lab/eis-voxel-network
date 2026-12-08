@@ -514,9 +514,12 @@ export function ModelEditor(props: ModelEditorProps) {
     onChange(voidGb ? withVoidBoundaries(s) : s);
   };
 
+  // Generate, trace and clear replace the whole model, cracks included (Undo restores them).
+  const noCracks = () => emptyEdges(structure.nx, structure.ny);
+
   const generate = () => {
     const s = generateGrains({ nx: structure.nx, ny: structure.ny, ...gen, voidGb });
-    commit({ cells: s.cells, edges: s.edges }, gen.grain);
+    commit({ cells: s.cells, edges: s.edges, cracks: noCracks() }, gen.grain);
   };
 
   const onImage = async (file: File | undefined) => {
@@ -541,7 +544,7 @@ export function ModelEditor(props: ModelEditorProps) {
         edges: emptyEdges(structure.nx, structure.ny),
         cracks: traced.edges,
       });
-    else commit({ cells: traced.cells, edges: traced.edges });
+    else commit({ cells: traced.cells, edges: traced.edges, cracks: noCracks() });
   };
 
   const counts = countCells(structure);
@@ -809,6 +812,7 @@ export function ModelEditor(props: ModelEditorProps) {
                   commit({
                     cells: new Uint8Array(total).fill(BULK),
                     edges: emptyEdges(structure.nx, structure.ny),
+                    cracks: noCracks(),
                   })
                 }
               >
