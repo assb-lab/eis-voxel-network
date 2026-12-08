@@ -714,6 +714,33 @@ input.invalid {
   margin: 0 0 4px;
 }
 
+.counterfactuals h3 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+
+.counterfactuals.stale {
+  opacity: 0.55;
+}
+
+.cf-scroll {
+  overflow-x: auto;
+}
+
+.cf-table th,
+.cf-table td {
+  white-space: normal;
+  vertical-align: top;
+}
+
+.cf-table td {
+  font-variant-numeric: tabular-nums;
+}
+
+.cf-table .muted {
+  margin-left: 4px;
+}
+
 .ok {
   color: var(--ok);
 }

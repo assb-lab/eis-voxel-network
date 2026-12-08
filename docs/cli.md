@@ -24,20 +24,21 @@ node packages/cli/dist/eis-voxel.mjs --help
 - JSON: two-space indented. Every JSON result has a `meta` object: `tool`, `version`, `command`, `input`, `tab` (`id`, `index`, `process`, `pressureMPa`, `label`) when a tab is involved, `units`, `createdAt`.
 - CSV: one header row. Unless `--plain` is given, `# key: value` comment lines with the same metadata plus model `params` and `options` come first (pandas: `read_csv(..., comment="#")`).
 - Units: SI throughout (Hz, Ω, F, S/m, m; permittivities relative). Non-finite numbers (∞, NaN) are `null` in JSON and empty in CSV, e.g. `rTotal` without a DC path.
-- `--format json|csv` selects the format; `simulate`, `drt` and `sweep` support both. `inspect`, `fit`, `fit-global` and `rve` are JSON-only and reject CSV. An `--output` ending in `.json` or `.csv` sets the format too. Options unsupported by the selected command are rejected before computation or writing. Frequency options apply only to model DRT or spectral sweeps; generated spectra are limited to 2,048 points.
+- `--format json|csv` selects the format; `simulate`, `drt`, `sweep` and `counterfactual` support both. `inspect`, `fit`, `fit-global` and `rve` are JSON-only and reject CSV. An `--output` ending in `.json` or `.csv` sets the format too. Options unsupported by the selected command are rejected before computation or writing. Frequency options apply only to model DRT or spectral sweeps; generated spectra are limited to 2,048 points.
 - Exit codes: `0` success, `1` input or computation error, `2` usage error.
 
 ## Commands
 
-| Command      | Default output | What it does                                                                                                                                                                                                              |
-| ------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inspect`    | JSON           | Processes and tabs: grid and cell counts, voxel size, model options (applied end correction, electrode contacts with their interphase and charge transfer, cracks), parameter specs, data summary, fit settings, last fit |
-| `simulate`   | CSV            | Whole-cell and sample spectrum of a tab at its measured frequencies (or `--fmin/--fmax/--per-decade`); JSON adds the parameters, options and macroscopic metrics                                                          |
-| `drt`        | CSV            | DRT of the measured data (`--source data`, default when present) or the model (`--source model`), of the whole cell or the sample (`--mode cell                                                                           | sample`), with `--lambda` (default: the tab's) |
-| `fit`        | JSON           | Fit a tab to its data with its own free parameters, bounds, range and weighting (`--max-iter` overrides the limit); `--write out.json` saves the project with the fitted values and result                                |
-| `fit-global` | JSON           | Shared fit of several tabs (`--tabs`, default: all tabs with data); `--shared` / `--individual` lists replace the defaults (material constants shared, Rs/Q/n per tab); `--write` applies the values                      |
-| `rve`        | JSON           | Representative-volume check: the grid against its four quadrants                                                                                                                                                          |
-| `sweep`      | CSV            | One parameter over `--min`…`--max` in `--steps` (log or linear `--scale`): macroscopic values per step, or with `--spectra` the whole-cell spectrum per step (long format)                                                |
+| Command          | Default output | What it does                                                                                                                                                                                                              |
+| ---------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inspect`        | JSON           | Processes and tabs: grid and cell counts, voxel size, model options (applied end correction, electrode contacts with their interphase and charge transfer, cracks), parameter specs, data summary, fit settings, last fit |
+| `simulate`       | CSV            | Whole-cell and sample spectrum of a tab at its measured frequencies (or `--fmin/--fmax/--per-decade`); JSON adds the parameters, options and macroscopic metrics                                                          |
+| `drt`            | CSV            | DRT of the measured data (`--source data`, default when present) or the model (`--source model`), of the whole cell or the sample (`--mode cell                                                                           | sample`), with `--lambda` (default: the tab's) |
+| `fit`            | JSON           | Fit a tab to its data with its own free parameters, bounds, range and weighting (`--max-iter` overrides the limit); `--write out.json` saves the project with the fitted values and result                                |
+| `fit-global`     | JSON           | Shared fit of several tabs (`--tabs`, default: all tabs with data); `--shared` / `--individual` lists replace the defaults (material constants shared, Rs/Q/n per tab); `--write` applies the values                      |
+| `rve`            | JSON           | Representative-volume check: the grid against its four quadrants                                                                                                                                                          |
+| `sweep`          | CSV            | One parameter over `--min`…`--max` in `--steps` (log or linear `--scale`): macroscopic values per step, or with `--spectra` the whole-cell spectrum per step (long format)                                                |
+| `counterfactual` | JSON           | DC resistance with each subset of the degradation mechanisms removed (grain boundaries, cracks, contact loss, interphase, charge transfer), with each mechanism’s shares (see [counterfactuals.md](counterfactuals.md))   |
 
 ### simulate (CSV)
 
@@ -66,6 +67,10 @@ Each tab’s `gbAreal` contains `rGbA`, `cGbA`, `rErr`, `cErr` (SI), including w
 
 `<param>, rTotal_Ohm, rBulk_Ohm, rGb_Ohm, rInterface_Ohm, sigmaTotal_S_per_m, sigmaBulkApparent_S_per_m, sigmaGbApparent_S_per_m, cGeo_F`; with `--spectra`: `<param>, freq_Hz, Zre_Ohm, Zim_Ohm`. JSON: `{ meta, settings: { param, values, frequencies }, points: [{ value, metrics, spectrum }] }`.
 Parameters: `sigmaBulk epsBulk sigmaGb epsGb delta epsVoid area thickness particleSize rs cpeQ cpeN` (SI). Structural changes (void fraction, contact masks) are edits of the structure and are not swept.
+
+### counterfactual (JSON)
+
+`{ meta, settings: { params, options }, result: { mechanisms, rTotal, rClean, interaction, shares: [{ mechanism, removeOne, alone, shapley, min, max }], subsets: [{ present, r }] } }` (Ω). CSV: `mechanism, removeOne_Ohm, alone_Ohm, shapley_Ohm, min_Ohm, max_Ohm`, with `rTotal_Ohm`, `rClean_Ohm` and `interaction_Ohm` among the comment lines.
 
 ## Examples
 

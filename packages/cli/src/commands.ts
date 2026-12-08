@@ -1,6 +1,7 @@
 import {
   PARAM_KEYS,
   computeDrt,
+  counterfactuals,
   fitGlobal,
   fitImpedance,
   logFrequencies,
@@ -425,6 +426,43 @@ function rveCmd(ctx: Context) {
   return toJson({ meta: meta(ctx, tab), result: rveCheck(tab.structure, params) });
 }
 
+function counterfactualCmd(ctx: Context) {
+  const tab = selectTab(ctx.project, ctx.opts.tab);
+  const params = tabModelParams(tab);
+  const cf = counterfactuals(tab.structure, params);
+  const shares = cf.mechanisms.map((m) => ({ mechanism: m, ...cf.shares[m]! }));
+  const m = meta(ctx, tab);
+  if (formatOf(ctx, "json") === "csv")
+    return toCsv(
+      ["mechanism", "removeOne_Ohm", "alone_Ohm", "shapley_Ohm", "min_Ohm", "max_Ohm"],
+      shares.map((s) => [s.mechanism, s.removeOne, s.alone, s.shapley, s.min, s.max]),
+      ctx.opts.plain
+        ? null
+        : {
+            ...m,
+            rTotal_Ohm: cf.rTotal,
+            rClean_Ohm: cf.rClean,
+            interaction_Ohm: cf.interaction,
+          },
+    );
+  return toJson({
+    meta: m,
+    settings: { params, options: tabModelOptions(tab) },
+    result: {
+      mechanisms: cf.mechanisms,
+      rTotal: cf.rTotal,
+      rClean: cf.rClean,
+      interaction: cf.interaction,
+      shares,
+      // R with each subset of the mechanisms left present.
+      subsets: cf.byPresent.map((r, mask) => ({
+        present: cf.mechanisms.filter((_, i) => mask & (1 << i)),
+        r,
+      })),
+    },
+  });
+}
+
 function sweepCmd(ctx: Context) {
   const tab = selectTab(ctx.project, ctx.opts.tab);
   const keys = keyList(ctx.opts.param, "param");
@@ -507,6 +545,7 @@ export const COMMANDS: Record<string, (ctx: Context) => string | Promise<string>
   "fit-global": fitGlobalCmd,
   rve: rveCmd,
   sweep: sweepCmd,
+  counterfactual: counterfactualCmd,
 };
 
 export async function runCommand(
@@ -538,6 +577,7 @@ function validateOptions(ctx: Context): void {
     fit: ["tab", "max-iter", "write", "progress"],
     "fit-global": ["tabs", "shared", "individual", "max-iter", "write", "progress"],
     rve: ["tab"],
+    counterfactual: ["tab", "plain"],
     sweep: ["tab", "plain", "param", "min", "max", "steps", "scale", "spectra", ...frequency],
   };
   for (const [key, value] of Object.entries(ctx.opts))

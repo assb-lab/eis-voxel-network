@@ -383,6 +383,32 @@ export const en = {
   "metric.rBulk": "R_bulk (incl. voids)",
   "metric.rGb": "R_GB (apparent)",
   "metric.rInterface": "R_iface (electrode interface layers)",
+  "cf.title": "DC resistance without each degradation mechanism (counterfactual)",
+  "cf.mechanism": "Mechanism",
+  "cf.removeOne": "Remove only this",
+  "cf.removeOneHint":
+    "R_total − R with only this mechanism removed: its contribution with all the others present.",
+  "cf.alone": "Keep only this",
+  "cf.aloneHint":
+    "R with only this mechanism present − R with all removed: its contribution without the others.",
+  "cf.shapley": "Shapley share",
+  "cf.shapleyHint":
+    "The resistance change on removing this mechanism, averaged over every removal order. The shares add up to R_total − R (all removed); the percentage is of that sum.",
+  "cf.range": "Range over orders",
+  "cf.rangeHint":
+    "Smallest and largest change on removing this mechanism over the removal orders. A wide range means a strong interaction with the others.",
+  "cf.rTotal": "R_total (all mechanisms)",
+  "cf.rClean": "R (all mechanisms removed)",
+  "cf.interaction": "Interaction",
+  "cf.interactionHint":
+    "(R_total − R (all removed)) − Σ “keep only this”. Positive when the mechanisms reinforce each other, negative when they overlap.",
+  "cf.hint":
+    "DC resistance of the sample recomputed with mechanisms removed (no Rs / CPE). Grain boundaries become ideal (no resistance), crack faces close, lost contact becomes full contact, and the interphase and charge transfer are dropped. Internal voids stay as microstructure. The mechanisms interact, so the resistance increase need not split into independent per-mechanism terms; the split depends on the removal order, and the Shapley share is one convention for it.",
+  "cf.m.gb": "Grain boundaries",
+  "cf.m.crack": "Cracks",
+  "cf.m.contact": "Contact loss (electrode voids)",
+  "cf.m.interphase": "Interphase",
+  "cf.m.chargeTransfer": "Charge transfer",
   "metric.sigmaTotal": "σ_total",
   "metric.cGeo": "C_geo = ε0 εr,bulk A / L",
   "metric.voidFraction": "Void fraction",

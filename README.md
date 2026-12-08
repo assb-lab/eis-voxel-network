@@ -127,6 +127,10 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 巨視的な量は `R_total = R_bulk + R_GB + R_iface` に分けます。R_bulk と R_GB は界面層を除いた網から求め、R_iface は電流の再分配を含みます。interphase は d/σ と ε/d だけが効くため、面積比の r_A と c_A も表示します。値は固定入力で、フィットは #76 Phase 2 で扱います。詳細と解析解による検証は [docs/electrode-interface.md](docs/electrode-interface.md) にあります。
 
+### 劣化機構を除いたときの DC 抵抗（counterfactual）
+
+粒界・クラック・接触喪失・interphase・電荷移動のうち試料にある機構について、その部分集合を除いた状態の DC 抵抗をすべて計算し、タブの巨視的な量の下に表で示します。機構ごとに「これだけ除く」「これだけ残す」の変化、除く順序で平均した Shapley 配分、順序による範囲を出し、相互作用も示します。機構どうしは相互作用するので（たとえば接触部が減ると interphase の抵抗が増える）、抵抗の増加を独立な和に分けられるとは限りません。内部の Void は微細構造として残します。詳細は [docs/counterfactuals.md](docs/counterfactuals.md) にあります。
+
 ### クラック面
 
 粒界とは別の層として、voxel 間の面にクラックを描けます（エディタの「クラック」、キー c / x）。クラックのある面を横切る枝には、面積比インピーダンス `z_A = w/(σ_c + jωε₀ε_c)` の薄層を面の面積 d² あたりで直列に加えます。粒界の面では粒界素子と直列になり、新しいクラックに粒界を自動で付けることはしません。開口 w、ε_c、σ_c はタブごとの固定値です（既定は 1 µm、1、0 = 空のクラック）。w = 0 はクラックなしの極限で、空のクラックが幅全体をふさぐと直流経路がなくなります。
@@ -242,7 +246,7 @@ node packages/cli/dist/eis-voxel.mjs fit-global project.eisvoxel.json > shared.j
 node packages/cli/dist/eis-voxel.mjs sweep project.eisvoxel.json --param sigmaGb --min 1e-8 --max 1e-4 --steps 50
 ```
 
-- コマンドは `inspect`、`simulate`、`drt`、`fit`、`fit-global`、`rve`、`sweep` です
+- コマンドは `inspect`、`simulate`、`drt`、`fit`、`fit-global`、`rve`、`sweep`、`counterfactual` です
 - 結果は stdout に JSON / CSV で出し、メッセージは stderr に出します
 - 単位は SI です
 - 入力ファイルは変更しません
@@ -254,7 +258,7 @@ node packages/cli/dist/eis-voxel.mjs sweep project.eisvoxel.json --param sigmaGb
 
 [WebMCP](https://github.com/webmachinelearning/webmcp) に対応したブラウザでは、Web アプリが `document.modelContext` にツールを登録します。ブラウザ内の AI エージェントが、開いているプロジェクトを読み取ったり操作したりできます。サーバー不要で、単一の `index.html` でも動きます。
 
-- **読み取り:** `get_project_state`、`get_active_tab`、`get_impedance`、`get_fit_result`、`run_simulation`（パラメータを変えた試算で、プロジェクトは変わりません）
+- **読み取り:** `get_project_state`、`get_active_tab`、`get_impedance`、`get_fit_result`、`get_counterfactuals`（劣化機構を除いたときの DC 抵抗）、`run_simulation`（パラメータを変えた試算で、プロジェクトは変わりません）
 - **変更:** `set_parameters`、`set_crack_properties`、`set_electrode_interface`、`run_fit`、`update_voxels`（クラック面も）、`undo_voxels`、`redo_voxels`
   - 画面と同じ経路で処理します（入力の検証、フィット結果の無効化、モデルエディタの元に戻す）
   - 削除する操作はありません
@@ -338,13 +342,15 @@ The 2D model assumes a strip uniform in depth; pressure labels select structures
 
 **Electrode interphase and charge transfer.** With contact masks enabled, each electrode's contact patches (A/nx per column) can carry an interphase `z_A = d/(σ + jωε₀ε_r)` and charge transfer `z_A = 1/(1/r_ct + jωc_dl)`, independently and off by default. Gap columns get neither, but the interphase can optionally stay under them, in series with the gap. Both are added once in physical units (not scaled with L). Charge transfer is separate from the lumped electrode CPE, and using both warns about double counting. The DC resistance splits as `R_total = R_bulk + R_GB + R_iface`, with R_bulk and R_GB taken from the network without the layers. Only d/σ and ε/d of the interphase matter, so r_A and c_A are shown. The values are fixed inputs; fitting comes with #76 Phase 2. See [docs/electrode-interface.md](docs/electrode-interface.md).
 
+**Counterfactual resistances.** For the degradation mechanisms present (grain boundaries, cracks, contact loss, interphase, charge transfer), the DC resistance is computed with every subset removed and shown under the macroscopic values: per mechanism the change on removing only it and on keeping only it, the Shapley share averaged over removal orders, its range over the orders, and the interaction. The mechanisms interact (fewer contact patches make an interphase cost more), so no additive split is implied. Internal voids stay as microstructure. See [docs/counterfactuals.md](docs/counterfactuals.md).
+
 **Crack faces.** Cracks are drawn on voxel faces as a layer separate from grain boundaries (editor keys c / x). Each cracked face adds a thin layer `z_A = w/(σ_c + jωε₀ε_c)` per face area d² in series on the branch that crosses it, in series with the GB element on a boundary face; new cracks never add boundaries. Opening w, ε_c and σ_c are fixed per tab (default 1 µm, 1, 0 = empty). w = 0 is the no-crack limit, and an empty full-width crack removes the DC path. Like every grid element a crack recurs in each of the L/H stacked volumes, so it represents a crack density rather than one crack through the sample. Cracks stay in the R_bulk network (apparent σ_bulk, not R_GB). Face counts, orientation, projected blocking and length are 2D cross-section statistics. See [docs/cracks.md](docs/cracks.md).
 
 **Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It applies with auto k×k boundaries, ny divisible by k, no legacy GB voxels and no gap columns on either electrode (an all-contact mask is fine). It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface. When an edit rules it out, the setting is kept, the reason is shown and it applies again once the conditions return; the summary CSV records whether it was applied. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation starts from the current k, shows the resulting d = D_p/g and sets k to g while keeping D_p; Undo/Redo restores k with the structure unless k was changed by hand since. Old projects are not inferred or rewritten.
 
-**Command line.** `eis-voxel` (build with `vp run @eis/cli#build`, then `node packages/cli/dist/eis-voxel.mjs`) runs `inspect`, `simulate`, `drt`, `fit`, `fit-global`, `rve` and `sweep` on a saved project, for scripts and AI agents. It shares the engine and project model with the app, so a tab gives the same results; results go to stdout as JSON or CSV in SI units, messages to stderr, and the input is never modified. See [docs/cli.md](docs/cli.md).
+**Command line.** `eis-voxel` (build with `vp run @eis/cli#build`, then `node packages/cli/dist/eis-voxel.mjs`) runs `inspect`, `simulate`, `drt`, `fit`, `fit-global`, `rve`, `sweep` and `counterfactual` on a saved project, for scripts and AI agents. It shares the engine and project model with the app, so a tab gives the same results; results go to stdout as JSON or CSV in SI units, messages to stderr, and the input is never modified. See [docs/cli.md](docs/cli.md).
 
-**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result` and `run_simulation` (what-if, no change), and `set_parameters`, `set_crack_properties`, `set_electrode_interface`, `run_fit`, `update_voxels` (cells, boundaries and cracks), `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
+**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result`, `get_counterfactuals` and `run_simulation` (what-if, no change), and `set_parameters`, `set_crack_properties`, `set_electrode_interface`, `run_fit`, `update_voxels` (cells, boundaries and cracks), `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
 
 **Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 

@@ -1,7 +1,10 @@
 import {
+  combineCounterfactuals,
+  counterfactualCases,
   fitGlobalAsync,
   fitImpedanceAsync,
   toModelParams,
+  type Counterfactuals,
   type DrtResult,
   type FitProgress,
   type GlobalFitProgress,
@@ -17,6 +20,7 @@ import {
   STRUCTURE_CACHE_LIMIT,
   runTask,
   withSeries,
+  type DcTask,
   type ExtrasOut,
   type ExtrasTask,
   type FitDone,
@@ -279,6 +283,35 @@ function cancellable<T>(run: (group: number, cancelled: () => boolean) => Promis
       rejectOuter(new Error("cancelled"));
     },
   };
+}
+
+/**
+ * DC resistances with every subset of the present degradation mechanisms
+ * removed (one pool task per subset), combined into their shares.
+ */
+export function counterfactualsAsync(
+  structure: Structure,
+  params: ModelParams,
+): { promise: Promise<Counterfactuals>; cancel: () => void } {
+  return cancellable(async (group) => {
+    const { mechanisms, cases } = counterfactualCases(structure, params);
+    const p = getPool();
+    const r = await Promise.all(
+      cases.map((c) =>
+        p.run<number>(
+          {
+            type: "dc",
+            key: keyOf(c.structure),
+            structure: c.structure,
+            params: c.params,
+            idealGb: c.idealGb,
+          } as DcTask,
+          group,
+        ),
+      ),
+    );
+    return combineCounterfactuals(mechanisms, r);
+  });
 }
 
 /** Macroscopic quantities of a structure, computed on the pool. */

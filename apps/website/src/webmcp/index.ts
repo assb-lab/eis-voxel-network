@@ -1,6 +1,6 @@
 import { waitForEditor } from "../editor/bus.ts";
 import { getProject, setActive, updateTab } from "../state/project.ts";
-import { fitAsync, simulateAsync } from "../worker/client.ts";
+import { counterfactualsAsync, fitAsync, simulateAsync } from "../worker/client.ts";
 import { createTools, type Deps, type ToolDef } from "./tools.ts";
 
 /*
@@ -32,6 +32,7 @@ export const appDeps: Deps = {
   updateTab,
   setActive,
   simulate: simulateAsync,
+  counterfactuals: counterfactualsAsync,
   fit: fitAsync,
   editor: (tabId, ready) => waitForEditor(tabId, ready),
   now: () => new Date(),
