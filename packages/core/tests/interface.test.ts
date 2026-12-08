@@ -247,6 +247,17 @@ describe("scaling and limits", () => {
     close(z.re[0] - b.re[0], ct.r / p.area, 1e-8);
   });
 
+  test("DC values reach their limit for relaxations slower than any finite frequency", () => {
+    // f_ct = 1/(2π r c) ≈ 1.6e-8 Hz, and the bulk relaxes at σ/(2π ε₀ ε) ≈ 1.8e-8 Hz.
+    const slow = { ...p, sigmaBulk: 1e-12, epsBulk: 1e6 };
+    const m0 = macroscopic(s, slow);
+    close(m0.rTotal, slow.thickness / (slow.sigmaBulk * slow.area), 1e-6);
+    const slowCt: ChargeTransfer = { r: 1e4, c: 1e3 };
+    const m = macroscopic(s, { ...p, electrodes: contacts({ chargeTransfer: slowCt }) });
+    close(m.rInterface, slowCt.r / p.area, 1e-6);
+    close(m.rTotal, macroscopic(s, p).rTotal + slowCt.r / p.area, 1e-6);
+  });
+
   test("the layers break the (L, A) invariance like gaps do", () => {
     const free = ["area", "thickness"] as const;
     expect(structuralDegeneracies(free, s, { electrodes: contacts({}) })).toHaveLength(1);

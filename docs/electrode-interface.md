@@ -36,6 +36,8 @@
 
 このため `R_total = R_bulk + R_GB + R_iface` です。R_iface は電流の再分配を含みます。一様な全面接触では `Σ r_A/A`（上下それぞれの d_int/σ_int + r_ct の和を A で割った値）に一致します。部分接触では、Thomson の原理により少なくとも `r_A/A_接触` 以上になります。接触部が電流を均すぶん、試料側の電流は自分にとって最適な分布から外れるためです。界面層を先に除き、次に粒界を除く順序の分け方で、ほかの順序や相互作用を含む分離（#76 Phase 2）とは区別します。
 
+どの値も、抵抗を持つ素子の容量を開放した DC 解です。r_ct·c_dl が大きく緩和周波数が非常に低い界面でも、R_iface は DC の極限（一様な全面接触なら r_ct/A）になります。
+
 見かけの σ_total は界面層を含み、σ_bulk と σ_GB は含みません。DRT の「試料」モードも界面層を含み、一括の Rs と CPE だけを除きます。
 
 ## 識別性の注意
@@ -59,6 +61,7 @@
 
 - 一様な全面接触で `Z = Z_bulk + Σ (z_int + z_ct)/A`（上下それぞれ、0.01 Hz–10 MHz の実部・虚部）
 - R_iface が `Σ r_A/A` に一致し、R_bulk が変わらないこと
+- 緩和周波数が 10⁻⁷ Hz より低い電荷移動やバルクでも、DC 抵抗が極限値になること
 - 各成分を独立に、片側だけ劣化させた場合、粒界のある格子で R_GB が変わらないこと
 - 全面 gap では電荷移動が効かないこと、「空隙の列にも残す」interphase が gap と直列になること
 - 部分接触: r_ct が大きい極限で `r_ct/(A/2)`、一般には Thomson の下限以上になること、全面接触より抵抗が大きいこと
@@ -73,4 +76,4 @@ Each electrode keeps its contact mask. Its contact patches (area A/nx per column
 
 The layers are added once, in physical units, after the grid has been scaled to the sample. So they go as 1/A and not with L, unlike internal elements (and cracks), which recur in each of the L/H stacked volumes. Charge transfer does not replace the lumped electrode CPE, and using both shows a double-counting warning.
 
-`R_total = R_bulk + R_GB + R_iface`. R_bulk and R_GB are taken from the network without the layers, and R_iface includes the current redistribution: it equals `Σ r_A/A` for uniform full contact and is at least `r_A/A_contact` otherwise (Thomson). Only `d/σ` and `ε/d` of the interphase matter, and the layers break the (L, A) invariance. The values are fixed inputs in this phase; fitting comes with #76 Phase 2.
+`R_total = R_bulk + R_GB + R_iface`. All are DC solutions with the capacitors of resistive elements open, so slow relaxations reach their DC limit. R_bulk and R_GB are taken from the network without the layers, and R_iface includes the current redistribution: it equals `Σ r_A/A` for uniform full contact and is at least `r_A/A_contact` otherwise (Thomson). Only `d/σ` and `ε/d` of the interphase matter, and the layers break the (L, A) invariance. The values are fixed inputs in this phase; fitting comes with #76 Phase 2.

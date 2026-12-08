@@ -530,6 +530,26 @@ export function simulate(s: Structure, p: ModelParams, freq: ArrayLike<number>):
   return totalImpedance(buildNetwork(s, p), p, freq);
 }
 
+/** Frequency of the DC solve; it only keeps pure capacitors (voids, gaps) as weak links. */
+const F_DC = 1e-7;
+
+/**
+ * DC resistance of the sample alone (no Rs / CPE) [Ω]. Every element with a finite
+ * resistance is taken with its capacitor open, so slow relaxations (e.g. charge
+ * transfer with r·c ≫ 1/F_DC) reach their DC limit. Pure capacitors (voids, gaps,
+ * blocking layers) carry no DC current; they stay in the solve as tiny admittances
+ * at F_DC only so that islands behind them keep a solvable potential. Infinity when
+ * no resistive path joins the electrodes.
+ */
+export function dcResistance(net: Network, p: ModelParams, idealGb = false): number {
+  if (!hasDcPath(net, p, idealGb)) return Infinity;
+  const ev = elementValues(p, idealGb, net);
+  for (let k = 0; k < N_KINDS; k++) if (Number.isFinite(ev.r[k])) ev.c[k] = 0;
+  const { iRe, iIm } = solveAt(net, ev, 2 * Math.PI * F_DC, new Workspace(net));
+  const scale = p.electrodes ? 1 : scaleFactor(net, p);
+  return (scale * iRe) / (iRe * iRe + iIm * iIm);
+}
+
 /** Whether a resistive path joins the electrodes with all capacitors open. */
 export function hasDcPath(net: Network, p: ModelParams, idealGb = false): boolean {
   const ev = elementValues(p, idealGb, net);
