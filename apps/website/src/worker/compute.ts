@@ -3,6 +3,7 @@ import {
   computeDrt,
   currentMap,
   dcResistance,
+  degradationScenarios,
   fitImpedance,
   macroscopic,
   sampleImpedance,
@@ -20,6 +21,8 @@ import {
   type ModelParams,
   type Network,
   type ParamSpecs,
+  type Scenario,
+  type ScenarioOptions,
   type Structure,
 } from "@eis/core";
 
@@ -98,6 +101,15 @@ export interface DcTask {
   idealGb: boolean;
 }
 
+/** The degradation scenarios of a sample (sequential DC solves). */
+export interface ScenariosTask {
+  type: "scenarios";
+  key: number;
+  structure?: Structure;
+  params: ModelParams;
+  options: ScenarioOptions;
+}
+
 export interface DrtTask {
   type: "drt";
   freq: number[];
@@ -106,7 +118,7 @@ export interface DrtTask {
   lambda: number;
 }
 
-export type Task = SpectrumTask | ExtrasTask | DcTask | DrtTask;
+export type Task = SpectrumTask | ExtrasTask | DcTask | ScenariosTask | DrtTask;
 
 export interface SpectrumOut {
   re: number[];
@@ -149,10 +161,14 @@ export class TaskCache {
   }
 }
 
-export function runTask(t: Task, cache: TaskCache): SpectrumOut | ExtrasOut | DrtResult | number {
+export function runTask(
+  t: Task,
+  cache: TaskCache,
+): SpectrumOut | ExtrasOut | DrtResult | Scenario[] | number {
   if (t.type === "drt") return computeDrt(t.freq, t.re, t.im, { lambda: t.lambda });
   const s = cache.structure(t.key, t.structure);
   if (t.type === "dc") return dcResistance(cache.network(t.key, s, t.params), t.params, t.idealGb);
+  if (t.type === "scenarios") return degradationScenarios(s, t.params, t.options);
   if (t.type === "spectrum") {
     const net = cache.network(t.key, s, t.params);
     const z = t.sampleOnly

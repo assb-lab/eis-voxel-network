@@ -1101,6 +1101,34 @@ input.invalid {
   width: min(820px, 100%);
 }
 
+.modal.scenarios {
+  width: min(1180px, 100%);
+}
+
+.sc-inputs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin: 8px 0 12px;
+}
+
+.sc-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+}
+
+.sc-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+
 .modal.explain h3 {
   margin: 16px 0 6px;
   font-size: 15px;

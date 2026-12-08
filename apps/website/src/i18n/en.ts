@@ -409,6 +409,46 @@ export const en = {
   "cf.m.contact": "Contact loss (electrode voids)",
   "cf.m.interphase": "Interphase",
   "cf.m.chargeTransfer": "Charge transfer",
+  "sc.open": "Degradation scenarios",
+  "sc.openHint":
+    "Build the same DC resistance increase from contact loss, a crack, an interphase and their combinations, and compare the spectra.",
+  "sc.title": "Degradation scenarios with a matched DC increase",
+  "sc.lead":
+    "Contact loss (voids at the top electrode), a crack, a top interphase and their combinations are added to this tab's sample. Each is sized so that the DC resistance rises by the same amount over the reference, and the spectra are overlaid. This checks whether mechanisms with the same DC resistance can be told apart by their frequency response.",
+  "sc.increase": "DC resistance increase",
+  "sc.seed": "Seed",
+  "sc.seedHint":
+    "Random seed for the columns that lose contact and the crack faces. The same seed gives the same layout.",
+  "sc.clusters": "Contact-loss clusters",
+  "sc.clustersHint": "How many clusters the lost columns at the top electrode grow from.",
+  "sc.depth": "Crack depth",
+  "sc.depthHint":
+    "Depth of the crack row below the top electrode, as a fraction of the sample height. The crack grows as one contiguous horizontal plane.",
+  "sc.running": "Computing…",
+  "sc.scenario": "Scenario",
+  "sc.r": "R_DC",
+  "sc.delta": "ΔR (of target)",
+  "sc.deltaHint":
+    "DC resistance increase over the reference and its ratio to the target. Contact loss and cracks only grow by whole columns or faces, so the count closest to the target is chosen.",
+  "sc.gaps": "Lost columns",
+  "sc.crackFaces": "Crack faces",
+  "sc.rA": "Interphase r_A",
+  "sc.rAHint":
+    "Area-specific resistance d/σ of the interphase added at the top contacts, solved to the target increase.",
+  "sc.target": "Reference R_DC = {r}, target increase = {target} (sample only, without Rs and CPE)",
+  "sc.hint":
+    "The reference is this tab's sample without cracks or contact loss, with full contact on both electrodes (charge transfer as set per electrode, else the default; the electrode model's gap and ε are kept, interphases removed). Degradation is added at the top electrode only. In combinations the target is shared out in the order the mechanisms are added: in contact loss + interphase, contact loss takes 1/2; in contact loss + crack + interphase, contact loss takes 1/3 and the crack the next 1/3; the interphase fills the rest. This allocation is one convention based on the order of addition and does not match the counterfactual Shapley shares. Spectra are of the sample only (no Rs or CPE), and the DRT is computed from them.",
+  "sc.add": "Add as tabs",
+  "sc.addHint":
+    "Add the six scenarios as a new process after this tab's process (no measured data or fit).",
+  "sc.addFull": "Cannot add: the tab or data point limit would be exceeded.",
+  "sc.process": "Degradation scenarios ({tab}, DC +{pct} %)",
+  "sc.id.reference": "Reference (full contact)",
+  "sc.id.void": "Contact loss",
+  "sc.id.crack": "Crack",
+  "sc.id.interphase": "Interphase",
+  "sc.id.voidInterphase": "Contact loss + interphase",
+  "sc.id.voidCrackInterphase": "Contact loss + crack + interphase",
   "metric.sigmaTotal": "σ_total",
   "metric.cGeo": "C_geo = ε0 εr,bulk A / L",
   "metric.voidFraction": "Void fraction",

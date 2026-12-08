@@ -2,11 +2,13 @@ import {
   PARAM_KEYS,
   computeDrt,
   counterfactuals,
+  degradationScenarios,
   fitGlobal,
   fitImpedance,
   logFrequencies,
   macroscopic,
   rveCheck,
+  scenarioLayout,
   seriesImpedance,
   simulate,
   specValues,
@@ -80,6 +82,10 @@ export interface Options {
   steps?: string;
   scale?: string;
   spectra?: boolean;
+  increase?: string;
+  seed?: string;
+  clusters?: string;
+  depth?: string;
 }
 
 interface Context {
@@ -463,6 +469,76 @@ function counterfactualCmd(ctx: Context) {
   });
 }
 
+function scenariosCmd(ctx: Context) {
+  const tab = selectTab(ctx.project, ctx.opts.tab);
+  const params = tabModelParams(tab);
+  const increase = num(ctx.opts, "increase", 30)!;
+  if (!(increase >= 0)) throw new UsageError("--increase must be ≥ 0 (percent)");
+  const depth = num(ctx.opts, "depth", 50)!;
+  if (!(depth >= 0 && depth <= 100)) throw new UsageError("--depth must be in [0, 100] (percent)");
+  const options = {
+    increase: increase / 100,
+    seed: int(ctx.opts, "seed", 1, 0, 2 ** 31 - 1),
+    voidClusters: int(ctx.opts, "clusters", 3, 1, tab.structure.nx),
+    crackDepth: depth / 100,
+  };
+  const freq = ctx.opts.spectra ? frequencies(tab, ctx.opts).freq : [];
+  const scenarios = degradationScenarios(tab.structure, params, options).map((sc) => ({
+    id: sc.id,
+    r: sc.r,
+    deltaR: sc.deltaR,
+    target: sc.target,
+    gapColumns: sc.gapColumns,
+    crackFaces: sc.crackFaces,
+    interphaseRA: sc.interphaseRA,
+    ...scenarioLayout(sc),
+    electrodes: sc.params.electrodes!,
+    spectrum: ctx.opts.spectra
+      ? simulate(sc.structure, { ...sc.params, rs: 0, cpeQ: 0 }, freq)
+      : null,
+  }));
+  const m = meta(ctx, tab);
+  if (formatOf(ctx, "json") === "csv") {
+    const comments = ctx.opts.plain
+      ? null
+      : { ...m, rReference_Ohm: scenarios[0].r, target_Ohm: scenarios[0].target };
+    if (ctx.opts.spectra)
+      return toCsv(
+        ["scenario", "freq_Hz", "Zre_Ohm", "Zim_Ohm"],
+        scenarios.flatMap((sc) =>
+          freq.map((f, i) => [sc.id, f, sc.spectrum!.re[i], sc.spectrum!.im[i]]),
+        ),
+        comments,
+      );
+    return toCsv(
+      [
+        "scenario",
+        "R_Ohm",
+        "deltaR_Ohm",
+        "target_Ohm",
+        "gapColumns",
+        "crackFaces",
+        "interphaseRA_Ohm_m2",
+      ],
+      scenarios.map((sc) => [
+        sc.id,
+        sc.r,
+        sc.deltaR,
+        sc.target,
+        sc.gapColumns,
+        sc.crackFaces,
+        sc.interphaseRA,
+      ]),
+      comments,
+    );
+  }
+  return toJson({
+    meta: m,
+    settings: { params, options: tabModelOptions(tab), scenario: options, frequencies: freq },
+    result: { rReference: scenarios[0].r, target: scenarios[0].target, scenarios },
+  });
+}
+
 function sweepCmd(ctx: Context) {
   const tab = selectTab(ctx.project, ctx.opts.tab);
   const keys = keyList(ctx.opts.param, "param");
@@ -546,6 +622,7 @@ export const COMMANDS: Record<string, (ctx: Context) => string | Promise<string>
   rve: rveCmd,
   sweep: sweepCmd,
   counterfactual: counterfactualCmd,
+  scenarios: scenariosCmd,
 };
 
 export async function runCommand(
@@ -578,6 +655,7 @@ function validateOptions(ctx: Context): void {
     "fit-global": ["tabs", "shared", "individual", "max-iter", "write", "progress"],
     rve: ["tab"],
     counterfactual: ["tab", "plain"],
+    scenarios: ["tab", "plain", "increase", "seed", "clusters", "depth", "spectra", ...frequency],
     sweep: ["tab", "plain", "param", "min", "max", "steps", "scale", "spectra", ...frequency],
   };
   for (const [key, value] of Object.entries(ctx.opts))
