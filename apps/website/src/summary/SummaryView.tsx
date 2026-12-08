@@ -1,5 +1,7 @@
 import {
+  DEFAULT_CRACK,
   areaSpecificGb,
+  crackStats,
   contactFraction,
   inContact,
   specValues,
@@ -344,6 +346,27 @@ export function SummaryView({ project }: { project: Project }) {
         },
       ];
     }),
+    // Cracks: the count on screen; arrangement and opening in the CSV.
+    {
+      head: t("crack.title"),
+      get: (r: Row) => String(crackStats(r.tab.structure).faces || "—"),
+      csv: (r: Row) => String(crackStats(r.tab.structure).faces),
+    },
+    ...(
+      [
+        ["crack_perpendicular_faces", (r: Row) => crackStats(r.tab.structure).perpendicular],
+        ["crack_projected_blocking", (r: Row) => crackStats(r.tab.structure).projectedBlocking],
+        ["crack_width (m)", (r: Row) => (r.tab.crack ?? DEFAULT_CRACK).width],
+        ["crack_eps", (r: Row) => (r.tab.crack ?? DEFAULT_CRACK).eps],
+        ["crack_sigma (S/m)", (r: Row) => (r.tab.crack ?? DEFAULT_CRACK).sigma],
+      ] as const
+    ).map(([head, value]) => ({
+      head,
+      get: () => "",
+      // Opening values only matter where there are cracks.
+      csv: (r: Row) => (crackStats(r.tab.structure).faces ? String(value(r)) : ""),
+      csvOnly: true,
+    })),
     ...(["sigmaBulk", "sigmaGb", "epsBulk", "epsGb", "rs", "cpeQ", "cpeN"] as ParamKey[]).map(
       (k) => {
         const meta = META_BY_KEY[k];

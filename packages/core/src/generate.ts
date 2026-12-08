@@ -99,7 +99,13 @@ export function addVoids(s: Structure, fraction: number, cluster: number, seed: 
       y = Math.min(ny - 1, Math.max(0, y + (dir === 2 ? 1 : dir === 3 ? -1 : 0)));
     }
   }
-  return { nx, ny, cells, edges: s.edges && copyEdges(s.edges) };
+  return {
+    nx,
+    ny,
+    cells,
+    edges: s.edges && copyEdges(s.edges),
+    ...(s.cracks ? { cracks: copyEdges(s.cracks) } : {}),
+  };
 }
 
 /** Resize a structure, keeping the overlapping region and filling new cells with bulk. */
@@ -107,14 +113,19 @@ export function resize(s: Structure, nx: number, ny: number): Structure {
   const cells = new Uint8Array(nx * ny).fill(BULK);
   for (let y = 0; y < Math.min(ny, s.ny); y++)
     for (let x = 0; x < Math.min(nx, s.nx); x++) cells[y * nx + x] = s.cells[y * s.nx + x];
-  if (!s.edges) return { nx, ny, cells };
-  const edges = emptyEdges(nx, ny);
-  for (let y = 0; y < Math.min(ny, s.ny); y++)
-    for (let x = 0; x < Math.min(nx, s.nx); x++) {
-      if (x < Math.min(nx, s.nx) - 1) edges.h[hIndex(nx, x, y)] = s.edges.h[hIndex(s.nx, x, y)];
-      if (y < Math.min(ny, s.ny) - 1) edges.v[vIndex(nx, x, y)] = s.edges.v[vIndex(s.nx, x, y)];
-    }
-  return { nx, ny, cells, edges };
+  const faces = (src: Structure["edges"]) => {
+    if (!src) return undefined;
+    const out = emptyEdges(nx, ny);
+    for (let y = 0; y < Math.min(ny, s.ny); y++)
+      for (let x = 0; x < Math.min(nx, s.nx); x++) {
+        if (x < Math.min(nx, s.nx) - 1) out.h[hIndex(nx, x, y)] = src.h[hIndex(s.nx, x, y)];
+        if (y < Math.min(ny, s.ny) - 1) out.v[vIndex(nx, x, y)] = src.v[vIndex(s.nx, x, y)];
+      }
+    return out;
+  };
+  const edges = faces(s.edges);
+  const cracks = faces(s.cracks);
+  return { nx, ny, cells, ...(edges ? { edges } : {}), ...(cracks ? { cracks } : {}) };
 }
 
 /** Compact string encoding ("0", "1", "2" per cell) for persistence. */

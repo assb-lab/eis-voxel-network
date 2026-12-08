@@ -13,6 +13,24 @@ export function emptyEdges(nx: number, ny: number): Edges {
   };
 }
 
+/** The structure's crack faces, or empty ones of the right size. */
+export function cracksOf(s: Structure): Edges {
+  return s.cracks ?? emptyEdges(s.nx, s.ny);
+}
+
+/** Whether any face is flagged. */
+export function anyFace(e: Edges | undefined): boolean {
+  return !!e && (e.h.includes(1) || e.v.includes(1));
+}
+
+/** Whether the face between two 4-neighbouring cells is cracked. */
+export function hasCrack(s: Structure, x1: number, y1: number, x2: number, y2: number): boolean {
+  const c = s.cracks;
+  if (!c) return false;
+  if (y1 === y2) return c.h[hIndex(s.nx, Math.min(x1, x2), y1)] === 1;
+  return c.v[vIndex(s.nx, x1, Math.min(y1, y2))] === 1;
+}
+
 /** The structure's edges, or empty ones of the right size. */
 export function edgesOf(s: Structure): Edges {
   return s.edges ?? emptyEdges(s.nx, s.ny);
@@ -113,7 +131,7 @@ export function voidBoundaries(s: Structure): Edges {
 
 /** The structure with {@link voidBoundaries} applied. */
 export function withVoidBoundaries(s: Structure): Structure {
-  return { nx: s.nx, ny: s.ny, cells: s.cells, edges: voidBoundaries(s) };
+  return { ...s, edges: voidBoundaries(s) };
 }
 
 /**
@@ -150,7 +168,7 @@ export function convertGbCells(s: Structure): Structure {
         else if (nx > 1) e.h[hIndex(nx, x, y)] = 1;
       }
     }
-  return { nx, ny, cells, edges: e };
+  return { nx, ny, cells, edges: e, ...(s.cracks ? { cracks: copyEdges(s.cracks) } : {}) };
 }
 
 /** "0"/"1" string per face, h faces followed by v faces. */

@@ -1,6 +1,7 @@
 import {
   PARAM_KEYS,
   PRESETS,
+  anyFace,
   canCorrectEnds,
   decodeCells,
   decodeEdges,
@@ -13,6 +14,8 @@ import {
   specValues,
   toModelParams,
   validContacts,
+  validCrack,
+  type CrackProps,
   type ElectrodeContacts,
   type FitResult,
   type GlobalFitTab,
@@ -77,6 +80,8 @@ export interface Process {
 
 export interface PressureTab {
   endCorrection?: boolean;
+  /** Opening of the structure's crack faces (DEFAULT_CRACK when absent). */
+  crack?: CrackProps;
   electrodes?: ElectrodeContacts;
   id: string;
   processId: string;
@@ -195,8 +200,11 @@ export function tabTitle(tab: PressureTab): string {
 // ---------- Serialisation ----------
 
 interface SerialTab extends Omit<PressureTab, "structure" | "fit"> {
-  /** `edges`: "0"/"1" per voxel face (h faces then v faces); absent in older files. */
-  structure: { nx: number; ny: number; cells: string; edges?: string };
+  /**
+   * `edges` (grain boundaries) and `cracks`: "0"/"1" per voxel face (h faces then
+   * v faces); absent in older files or without any.
+   */
+  structure: { nx: number; ny: number; cells: string; edges?: string; cracks?: string };
   fit: Omit<FitSettingsUi, "fMax"> & { fMax: number | null };
 }
 
@@ -208,6 +216,7 @@ export function serialize(p: Project, withImages = true): string {
       ny: t.structure.ny,
       cells: encodeCells(t.structure.cells),
       ...(t.structure.edges ? { edges: encodeEdges(t.structure.edges) } : {}),
+      ...(anyFace(t.structure.cracks) ? { cracks: encodeEdges(t.structure.cracks!) } : {}),
     },
     fit: { ...t.fit, fMax: Number.isFinite(t.fit.fMax) ? t.fit.fMax : null },
     underlay: withImages ? t.underlay : null,
@@ -298,6 +307,10 @@ export function deserialize(text: string): Project {
         (typeof t.structure.edges !== "string" ||
           t.structure.edges.length !== edgeStringLength(nx, ny) ||
           /[^01]/.test(t.structure.edges))) ||
+      (t.structure.cracks !== undefined &&
+        (typeof t.structure.cracks !== "string" ||
+          t.structure.cracks.length !== edgeStringLength(nx, ny) ||
+          /[^01]/.test(t.structure.cracks))) ||
       /[^012]/.test(t.structure.cells)
     )
       throw new Error("Invalid grid dimensions or cells");
@@ -314,6 +327,9 @@ export function deserialize(text: string): Project {
         cells: decodeCells(t.structure?.cells ?? "", nx * ny),
         ...(t.structure.edges !== undefined
           ? { edges: decodeEdges(t.structure.edges, nx, ny) }
+          : {}),
+        ...(t.structure.cracks !== undefined
+          ? { cracks: decodeEdges(t.structure.cracks, nx, ny) }
           : {}),
       },
       specs,
@@ -343,6 +359,8 @@ export function deserialize(text: string): Project {
     )
       throw new Error("Invalid model options");
     if (!validFitSettings(tab.fit)) throw new Error("Invalid fit settings");
+    if (tab.crack !== undefined && !validCrack(tab.crack))
+      throw new Error("Invalid crack properties");
     if (tab.electrodes !== undefined && !validContacts(tab.electrodes, nx))
       throw new Error("Invalid electrode contacts");
     // The setting is kept even when the structure does not allow it (see effectiveEndCorrection).
@@ -461,7 +479,8 @@ export function sameFitInputs(a: PressureTab, b: PressureTab): boolean {
     a.autoGb === b.autoGb &&
     a.useCpe === b.useCpe &&
     a.electrodes === b.electrodes &&
-    a.endCorrection === b.endCorrection
+    a.endCorrection === b.endCorrection &&
+    a.crack === b.crack
   );
 }
 
@@ -475,6 +494,7 @@ export function continueFrom(last: PressureTab, pressure: number, processId: str
   tab.autoGb = last.autoGb;
   tab.useCpe = last.useCpe;
   tab.endCorrection = last.endCorrection;
+  if (last.crack) tab.crack = { ...last.crack };
   if (last.electrodes) tab.electrodes = structuredClone(last.electrodes);
   tab.fit = { ...last.fit };
   tab.drtLambda = last.drtLambda;
@@ -518,6 +538,7 @@ export function tabModelOptions(tab: PressureTab): ModelOptions {
     useCpe: tab.useCpe,
     electrodes: tab.electrodes,
     endCorrection: effectiveEndCorrection(tab),
+    ...(tab.crack ? { crack: tab.crack } : {}),
   };
 }
 

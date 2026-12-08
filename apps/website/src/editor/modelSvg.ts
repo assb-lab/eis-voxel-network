@@ -1,5 +1,5 @@
 import { BULK, GB, VOID, inContact, type ElectrodeContacts, type Structure } from "@eis/core";
-import type { Palette } from "./draw.ts";
+import { crackLines, type Palette } from "./draw.ts";
 
 /**
  * Vector figure of the voxel model for publication (3.25 in wide, Arial),
@@ -95,6 +95,24 @@ export function modelSvg(
     if (d)
       out.push(
         `<path d="${d}" stroke="${p.gb}" stroke-width="${f(Math.max(0.6, cs * 0.14))}" stroke-linecap="round" fill="none"/>`,
+      );
+  }
+  // Cracks on faces, as zigzags over the grain boundaries.
+  {
+    const lines = crackLines(s, gx, gy, cs);
+    if (lines.length)
+      out.push(
+        `<path d="${lines
+          .map(
+            (pts) =>
+              `M${pts
+                .map((v, i) => f(v) + (i % 2 ? " " : ","))
+                .join("")
+                .trim()}`,
+          )
+          .join(
+            "",
+          )}" stroke="${p.crack}" stroke-width="${f(Math.max(0.6, cs * 0.12))}" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`,
       );
   }
   out.push(

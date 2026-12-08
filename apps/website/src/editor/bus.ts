@@ -10,7 +10,11 @@ export interface EditorHandle {
   tabId: string;
   /** Structure the editor currently shows. */
   structure: Structure;
-  commit(next: { cells?: Uint8Array; edges?: Structure["edges"] }): void;
+  commit(next: {
+    cells?: Uint8Array;
+    edges?: Structure["edges"];
+    cracks?: Structure["cracks"];
+  }): void;
   /** False when there is nothing to undo / redo. */
   undo(): boolean;
   redo(): boolean;

@@ -18,6 +18,7 @@
   - ペン・矩形・塗りつぶし、Undo/Redo
   - 粒界はグリッド線に沿ってドラッグ、または矩形で粒子の輪郭（全境界も可）を選択。粒界消去も同様
   - 「空隙の周囲に粒界」（初期値オン）: オンにした時と編集するたびに Void|Bulk の境界へ粒界を付け、Void|Void の境界から外す。電極側には付けない。オフでは自動生成でも空隙の周囲への自動挿入を行わない。既存の粒界は保持し、読み込むだけでは構造を書き換えない
+  - **クラック面**: 粒界とは別に voxel 間の面へ描き、開口 w・ε_r・σ をタブごとに設定
   - 自動生成（正方形粒子 + 粒界ライン + 空孔）、電流密度マップ
 - **下敷き画像**: jpg / png / svg / tiff（[UTIF.js](https://github.com/photopea/UTIF.js)）
   - 不透明度スライダー、前面 / 背面
@@ -120,6 +121,12 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 
 既定は無効で、旧データの結果は保持します。有効化時だけδ_gapの初期値をL/5000とし、その後Lを変えても自動変更しません。δ_gapとε_gapは外部情報で与える固定値です。接触マスクの再分配はDRTの「試料」モードにも含み、一括Rs・CPEだけを除きます。[解析解と原著図6・7の傾向検証](docs/contact-validation.md) を記録しています。
 
+### クラック面
+
+粒界とは別の層として、voxel 間の面にクラックを描けます（エディタの「クラック」、キー c / x）。クラックのある面を横切る枝には、面積比インピーダンス `z_A = w/(σ_c + jωε₀ε_c)` の薄層を面の面積 d² あたりで直列に加えます。粒界の面では粒界素子と直列になり、新しいクラックに粒界を自動で付けることはしません。開口 w、ε_c、σ_c はタブごとの固定値です（既定は 1 µm、1、0 = 空のクラック）。w = 0 はクラックなしの極限で、空のクラックが幅全体をふさぐと直流経路がなくなります。
+
+グリッドのほかの要素と同じく、クラックも直列に積んだ L/H 段のそれぞれに繰り返して現れます。1 本の貫通クラックではなく、クラックの分布を表します。クラックは R_bulk の網に残るので、見かけの σ_bulk に入り、R_GB には入りません。面数・向き・投影遮断率・長さは 2D 断面の統計で、3D の面積や体積率ではありません。詳細と解析解による検証は [docs/cracks.md](docs/cracks.md) にあります。
+
 ### 規則粒子の端面補正と生成粒径
 
 既定は有限端面で、N粒子に対して内部粒界はN−1枚です。「端面半粒界補正（規則粒子）」は上下のBulk端面へ仮想のδ/2粒界を追加します。規則的なbrick-layerでは粒界密度がN枚相当になり、縦セル数6/12/24/48/96で有限端面の50/75/87.5/93.75/96.875Ωが100Ωへ一致する例をテストしています。Void端面へは追加せず、Bulk|Bulk被覆率にも含めません。
@@ -210,6 +217,7 @@ freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm
 
 - `cells` は 1 セル 1 文字（`0` = Bulk、`1` = 旧形式の粒界、`2` = Void、上の行から）
 - `edges` は voxel 境界ごとに 1 文字（`1` = 粒界）。横に並ぶ境界 (nx−1)·ny 本（行ごと）、続けて縦に並ぶ境界 nx·(ny−1) 本
+- `cracks`（クラックがあるときだけ）は `edges` と同じ並びで `1` = クラック。開口の値はタブの `crack: { width, eps, sigma }`（SI）
 - パラメータは SI 単位で保存
 - v1（過程なし）のファイルは読込時に「1st 加圧」1 つへ自動移行します
 
@@ -240,7 +248,7 @@ node packages/cli/dist/eis-voxel.mjs sweep project.eisvoxel.json --param sigmaGb
 [WebMCP](https://github.com/webmachinelearning/webmcp) に対応したブラウザでは、Web アプリが `document.modelContext` にツールを登録します。ブラウザ内の AI エージェントが、開いているプロジェクトを読み取ったり操作したりできます。サーバー不要で、単一の `index.html` でも動きます。
 
 - **読み取り:** `get_project_state`、`get_active_tab`、`get_impedance`、`get_fit_result`、`run_simulation`（パラメータを変えた試算で、プロジェクトは変わりません）
-- **変更:** `set_parameters`、`run_fit`、`update_voxels`、`undo_voxels`、`redo_voxels`
+- **変更:** `set_parameters`、`set_crack_properties`、`run_fit`、`update_voxels`（クラック面も）、`undo_voxels`、`redo_voxels`
   - 画面と同じ経路で処理します（入力の検証、フィット結果の無効化、モデルエディタの元に戻す）
   - 削除する操作はありません
 - **対応していないブラウザ:** 何も登録せず、これまでどおり動きます
@@ -321,11 +329,13 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 
 The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
 
+**Crack faces.** Cracks are drawn on voxel faces as a layer separate from grain boundaries (editor keys c / x). Each cracked face adds a thin layer `z_A = w/(σ_c + jωε₀ε_c)` per face area d² in series on the branch that crosses it, in series with the GB element on a boundary face; new cracks never add boundaries. Opening w, ε_c and σ_c are fixed per tab (default 1 µm, 1, 0 = empty). w = 0 is the no-crack limit, and an empty full-width crack removes the DC path. Like every grid element a crack recurs in each of the L/H stacked volumes, so it represents a crack density rather than one crack through the sample. Cracks stay in the R_bulk network (apparent σ_bulk, not R_GB). Face counts, orientation, projected blocking and length are 2D cross-section statistics. See [docs/cracks.md](docs/cracks.md).
+
 **Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It applies with auto k×k boundaries, ny divisible by k, no legacy GB voxels and no gap columns on either electrode (an all-contact mask is fine). It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface. When an edit rules it out, the setting is kept, the reason is shown and it applies again once the conditions return; the summary CSV records whether it was applied. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation starts from the current k, shows the resulting d = D_p/g and sets k to g while keeping D_p; Undo/Redo restores k with the structure unless k was changed by hand since. Old projects are not inferred or rewritten.
 
 **Command line.** `eis-voxel` (build with `vp run @eis/cli#build`, then `node packages/cli/dist/eis-voxel.mjs`) runs `inspect`, `simulate`, `drt`, `fit`, `fit-global`, `rve` and `sweep` on a saved project, for scripts and AI agents. It shares the engine and project model with the app, so a tab gives the same results; results go to stdout as JSON or CSV in SI units, messages to stderr, and the input is never modified. See [docs/cli.md](docs/cli.md).
 
-**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result` and `run_simulation` (what-if, no change), and `set_parameters`, `run_fit`, `update_voxels`, `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
+**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result` and `run_simulation` (what-if, no change), and `set_parameters`, `set_crack_properties`, `run_fit`, `update_voxels` (cells, boundaries and cracks), `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
 
 **Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 

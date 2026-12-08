@@ -2,6 +2,7 @@ import { edgesOf, emptyEdges, hIndex, vIndex } from "./edges.ts";
 import { macroscopic, type Macroscopic } from "./metrics.ts";
 import {
   canCorrectEnds,
+  type Edges,
   type ElectrodeContacts,
   type ModelParams,
   type Structure,
@@ -27,14 +28,22 @@ export function cropStructure(
   const cells = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) cells[y * w + x] = s.cells[(y0 + y) * s.nx + x0 + x];
-  const src = edgesOf(s);
-  const edges = emptyEdges(w, h);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      if (x < w - 1) edges.h[hIndex(w, x, y)] = src.h[hIndex(s.nx, x0 + x, y0 + y)];
-      if (y < h - 1) edges.v[vIndex(w, x, y)] = src.v[vIndex(s.nx, x0 + x, y0 + y)];
-    }
-  return { nx: w, ny: h, cells, edges };
+  const crop = (src: Edges) => {
+    const out = emptyEdges(w, h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        if (x < w - 1) out.h[hIndex(w, x, y)] = src.h[hIndex(s.nx, x0 + x, y0 + y)];
+        if (y < h - 1) out.v[vIndex(w, x, y)] = src.v[vIndex(s.nx, x0 + x, y0 + y)];
+      }
+    return out;
+  };
+  return {
+    nx: w,
+    ny: h,
+    cells,
+    edges: crop(edgesOf(s)),
+    ...(s.cracks ? { cracks: crop(s.cracks) } : {}),
+  };
 }
 
 function cropContacts(e: ElectrodeContacts, x0: number, w: number): ElectrodeContacts {

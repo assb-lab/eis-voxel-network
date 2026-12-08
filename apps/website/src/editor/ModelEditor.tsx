@@ -3,7 +3,9 @@ import {
   GB,
   VOID,
   convertGbCells,
+  anyFace,
   copyEdges,
+  cracksOf,
   countCells,
   edgesOf,
   emptyEdges,
@@ -63,11 +65,22 @@ export interface ModelEditorProps {
 }
 
 type Tool = "pen" | "rect" | "fill";
-/** Pseudo materials that draw / erase grain boundaries on voxel faces. */
+/** Pseudo materials that draw / erase grain boundaries or cracks on voxel faces. */
 const GB_ADD = 10;
 const GB_ERASE = 11;
-const TYPES = [BULK, VOID, GB_ADD, GB_ERASE] as const;
-const isBoundaryPaint = (p: number) => p === GB_ADD || p === GB_ERASE;
+const CRACK_ADD = 12;
+const CRACK_ERASE = 13;
+const TYPES = [BULK, VOID, GB_ADD, GB_ERASE, CRACK_ADD, CRACK_ERASE] as const;
+const isBoundaryPaint = (p: number) => p >= GB_ADD && p <= CRACK_ERASE;
+const isCrackPaint = (p: number) => p === CRACK_ADD || p === CRACK_ERASE;
+const isFaceErase = (p: number) => p === GB_ERASE || p === CRACK_ERASE;
+/** Swatch class per face paint (cell types use their number). */
+const SWATCH: Record<number, string> = {
+  [GB_ADD]: "edge",
+  [GB_ERASE]: "erase",
+  [CRACK_ADD]: "crack",
+  [CRACK_ERASE]: "erase",
+};
 
 /** Grain-boundary coverage of bulk–bulk faces, matching the active network. */
 function boundaryStats(
@@ -95,7 +108,13 @@ function boundaryStats(
 }
 
 function snapshot(s: Structure): Structure {
-  return { nx: s.nx, ny: s.ny, cells: Uint8Array.from(s.cells), edges: copyEdges(edgesOf(s)) };
+  return {
+    nx: s.nx,
+    ny: s.ny,
+    cells: Uint8Array.from(s.cells),
+    edges: copyEdges(edgesOf(s)),
+    cracks: copyEdges(cracksOf(s)),
+  };
 }
 const MAX_GRID = 96;
 
@@ -150,7 +169,13 @@ export function ModelEditor(props: ModelEditorProps) {
       g.grain === props.cellsPerParticle ? g : { ...g, grain: props.cellsPerParticle },
     );
   }, [props.cellsPerParticle]);
-  const [trace, setTrace] = useState({ voidBelow: 0.3, gbBelow: 0.3, invert: false });
+  const [trace, setTrace] = useState({
+    voidBelow: 0.3,
+    gbBelow: 0.3,
+    invert: false,
+    /** What the mid-brightness lines become: grain boundaries or cracks. */
+    midAs: "gb" as "gb" | "crack",
+  });
   const [error, setError] = useState<string | null>(null);
   /** Line every pore with a grain boundary after each edit. */
   const [voidGb, setVoidGb] = useState(() => readStorage(VOID_GB_KEY) !== "0");
@@ -268,7 +293,10 @@ export function ModelEditor(props: ModelEditorProps) {
 
   /** Commit new cells and/or boundaries (missing parts keep their current state). */
   const commit = useCallback(
-    (next: { cells?: Uint8Array; edges?: Structure["edges"] }, cellsPerParticle?: number) => {
+    (
+      next: { cells?: Uint8Array; edges?: Structure["edges"]; cracks?: Structure["cracks"] },
+      cellsPerParticle?: number,
+    ) => {
       past.current.push({
         s: snapshot(structure),
         ...(cellsPerParticle !== undefined
@@ -283,6 +311,9 @@ export function ModelEditor(props: ModelEditorProps) {
         cells: next.cells ?? Uint8Array.from(structure.cells),
         edges: next.edges ?? copyEdges(edgesOf(structure)),
       };
+      // Cracks are stored only while there are any (older files have none).
+      const cracks = next.cracks ?? structure.cracks;
+      if (anyFace(cracks)) s.cracks = copyEdges(cracks!);
       onChange(voidGb ? withVoidBoundaries(s) : s, cellsPerParticle);
       bump((v) => v + 1);
     },
@@ -361,8 +392,8 @@ export function ModelEditor(props: ModelEditorProps) {
       if (mod) return;
       const k = e.key.toLowerCase();
       if (k === "b") setPaint(BULK);
-      else if (k === "g" || k === "e") {
-        setPaint(k === "g" ? GB_ADD : GB_ERASE);
+      else if (k === "g" || k === "e" || k === "c" || k === "x") {
+        setPaint(k === "g" ? GB_ADD : k === "e" ? GB_ERASE : k === "c" ? CRACK_ADD : CRACK_ERASE);
         setTool((current) => (current === "fill" ? "pen" : current));
       } else if (k === "v") setPaint(VOID);
       else if (k === "p") setTool("pen");
@@ -383,10 +414,10 @@ export function ModelEditor(props: ModelEditorProps) {
     return toGrid(geo, e.clientX - r.left, e.clientY - r.top);
   };
 
-  /** Set or clear grain boundaries on the faces along a drag segment. */
+  /** Set or clear grain boundaries (or cracks) on the faces along a drag segment. */
   const paintFaces = (s: Structure, a: { u: number; v: number }, b: { u: number; v: number }) => {
-    const e = s.edges!;
-    const value = paint === GB_ADD ? 1 : 0;
+    const e = isCrackPaint(paint) ? s.cracks! : s.edges!;
+    const value = isFaceErase(paint) ? 0 : 1;
     for (const f of facesAlong(a, b, s.nx, s.ny)) {
       if (f.dir === "h") e.h[hIndex(s.nx, f.x, f.y)] = value;
       else e.v[vIndex(s.nx, f.x, f.y)] = value;
@@ -446,21 +477,25 @@ export function ModelEditor(props: ModelEditorProps) {
     if (!draft) return;
     if (tool === "rect" && rect) {
       const { x0, y0, x1, y1 } = rect;
-      if (paint === GB_ADD)
-        draft.edges =
-          rectFaces === "outline"
-            ? outlineRect(draft, x0, y0, x1, y1, 1)
-            : fillRectEdges(draft, x0, y0, x1, y1, 1);
-      else if (paint === GB_ERASE)
-        draft.edges = fillRectEdges(
-          { ...draft, edges: outlineRect(draft, x0, y0, x1, y1, 0) },
-          x0,
-          y0,
-          x1,
-          y1,
-          0,
-        );
-      else fillRect(draft.cells, structure.nx, x0, y0, x1, y1, paint);
+      if (isBoundaryPaint(paint)) {
+        // The same rectangle tools act on the GB faces or on the crack faces.
+        const crack = isCrackPaint(paint);
+        const layer = { ...draft, edges: crack ? draft.cracks : draft.edges };
+        const faces = isFaceErase(paint)
+          ? fillRectEdges(
+              { ...layer, edges: outlineRect(layer, x0, y0, x1, y1, 0) },
+              x0,
+              y0,
+              x1,
+              y1,
+              0,
+            )
+          : rectFaces === "outline"
+            ? outlineRect(layer, x0, y0, x1, y1, 1)
+            : fillRectEdges(layer, x0, y0, x1, y1, 1);
+        if (crack) draft.cracks = faces;
+        else draft.edges = faces;
+      } else fillRect(draft.cells, structure.nx, x0, y0, x1, y1, paint);
     }
     work.current = null;
     last.current = null;
@@ -498,9 +533,15 @@ export function ModelEditor(props: ModelEditorProps) {
   const applyTrace = async () => {
     if (!underlay) return;
     const lum = await cellLuminance(underlay.src, structure.nx, structure.ny, underlay.transform);
-    // Mid-brightness cells become grain boundaries on their faces.
+    // Mid-brightness cells become grain boundaries (or cracks) on their faces.
     const traced = convertGbCells(traceStructure(lum, structure.nx, structure.ny, trace));
-    commit({ cells: traced.cells, edges: traced.edges });
+    if (trace.midAs === "crack")
+      commit({
+        cells: traced.cells,
+        edges: emptyEdges(structure.nx, structure.ny),
+        cracks: traced.edges,
+      });
+    else commit({ cells: traced.cells, edges: traced.edges });
   };
 
   const counts = countCells(structure);
@@ -512,12 +553,24 @@ export function ModelEditor(props: ModelEditorProps) {
       ? t("model.gb")
       : c === GB_ERASE
         ? t("model.gbErase")
-        : c === GB
-          ? t("model.gbCell")
-          : c === VOID
-            ? t("model.void")
-            : t("model.bulk");
-  const typeKey = (c: number) => (c === BULK ? "B" : c === VOID ? "V" : c === GB_ADD ? "G" : "E");
+        : c === CRACK_ADD
+          ? t("model.crack")
+          : c === CRACK_ERASE
+            ? t("model.crackErase")
+            : c === GB
+              ? t("model.gbCell")
+              : c === VOID
+                ? t("model.void")
+                : t("model.bulk");
+  const typeKey = (c: number) =>
+    ({
+      [BULK]: "B",
+      [VOID]: "V",
+      [GB_ADD]: "G",
+      [GB_ERASE]: "E",
+      [CRACK_ADD]: "C",
+      [CRACK_ERASE]: "X",
+    })[c] ?? "";
 
   const exportFigure = () =>
     downloadText(
@@ -588,9 +641,7 @@ export function ModelEditor(props: ModelEditorProps) {
                 }}
                 title={`${typeLabel(c)} (${typeKey(c)})`}
               >
-                <span
-                  className={`swatch swatch-${c === GB_ADD ? "edge" : c === GB_ERASE ? "erase" : c}`}
-                />
+                <span className={`swatch swatch-${SWATCH[c] ?? c}`} />
                 {typeLabel(c)}
               </button>
             ))}
@@ -609,7 +660,7 @@ export function ModelEditor(props: ModelEditorProps) {
               </button>
             ))}
           </div>
-          {tool === "rect" && paint === GB_ADD && (
+          {tool === "rect" && (paint === GB_ADD || paint === CRACK_ADD) && (
             <div className="segmented" role="group" aria-label={t("model.rectFaces")}>
               {(["outline", "all"] as const).map((m) => (
                 <button
@@ -677,7 +728,11 @@ export function ModelEditor(props: ModelEditorProps) {
             />
           </div>
           <div className="editor-side">
-            {isBoundaryPaint(paint) && <p className="hint small muted">{t("model.gbDrawHint")}</p>}
+            {isBoundaryPaint(paint) && (
+              <p className="hint small muted">
+                {t(isCrackPaint(paint) ? "model.crackDrawHint" : "model.gbDrawHint")}
+              </p>
+            )}
             {voidPending > 0 && (
               <div className="subpanel legacy-gb">
                 <span className="small">{t("model.voidGbPending", { n: voidPending })}</span>
@@ -976,6 +1031,18 @@ export function ModelEditor(props: ModelEditorProps) {
                     onChange={(e) => setTrace({ ...trace, invert: e.target.checked })}
                   />
                   {t("model.trace.invert")}
+                </label>
+                <label className="inline">
+                  {t("model.trace.midAs")}
+                  <select
+                    value={trace.midAs}
+                    onChange={(e) =>
+                      setTrace({ ...trace, midAs: e.target.value as "gb" | "crack" })
+                    }
+                  >
+                    <option value="gb">{t("model.gb")}</option>
+                    <option value="crack">{t("model.crack")}</option>
+                  </select>
                 </label>
                 <button
                   type="button"
