@@ -333,16 +333,22 @@ export function scenariosAsync(
   freq: number[],
   lambda: number,
 ): { promise: Promise<ScenarioRun>; cancel: () => void } {
-  return cancellable(async (group) => {
+  return cancellable(async (group, cancelled) => {
     const p = getPool();
+    // A cancel drops only queued jobs; a stage already running must not start the next.
+    const stop = () => {
+      if (cancelled()) throw new Error("cancelled");
+    };
     const scenarios = await p.run<Scenario[]>(
       { type: "scenarios", key: keyOf(structure), structure, params, options } as ScenariosTask,
       group,
     );
+    stop();
     if (!freq.length) return { scenarios, freq, spectra: [], drt: [] };
     const out = await Promise.all(
       scenarios.map((sc) => spectra(sc.structure, [sc.params], freq, group, true).then(([z]) => z)),
     );
+    stop();
     const drt = await Promise.all(
       out.map((z) => p.run<DrtResult>({ type: "drt", freq, re: z.re, im: z.im, lambda }, group)),
     );

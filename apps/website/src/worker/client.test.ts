@@ -125,3 +125,48 @@ describe("worker pool fallback", () => {
     expect(progress.mock.calls.length).toBe(calls);
   });
 });
+
+describe("degradation scenarios on the pool", () => {
+  afterEach(() => {
+    vi.doUnmock("./compute.ts");
+  });
+
+  test("a cancel during the scenario task schedules no spectra or DRTs afterwards", async () => {
+    const seen: string[] = [];
+    vi.doMock("./compute.ts", async (importOriginal) => {
+      const m = await importOriginal<typeof import("./compute.ts")>();
+      return {
+        ...m,
+        runTask: (t: Parameters<typeof m.runTask>[0], c: Parameters<typeof m.runTask>[1]) => {
+          seen.push(t.type);
+          return m.runTask(t, c);
+        },
+      };
+    });
+    const { scenariosAsync } = await import("./client.ts");
+    const s = filled(6, 6);
+    const params = toModelParams(values, opts);
+    const job = scenariosAsync(s, params, { increase: 0.3, seed: 1 }, freq, 1e-3);
+    const rejected = expect(job.promise).rejects.toThrow("cancelled");
+    // Start the job, then run the scenario task; its continuation waits in the
+    // microtask queue until this test yields.
+    vi.runOnlyPendingTimers();
+    vi.runOnlyPendingTimers();
+    expect(seen).toEqual(["scenarios"]);
+    job.cancel();
+    await rejected;
+    await vi.runAllTimersAsync();
+    expect(seen).toEqual(["scenarios"]);
+  });
+
+  test("without a cancel the sample spectra and DRTs follow", async () => {
+    const { scenariosAsync } = await import("./client.ts");
+    const params = toModelParams(values, opts);
+    const job = scenariosAsync(filled(6, 6), params, { increase: 0.3, seed: 1 }, freq, 1e-3);
+    await vi.runAllTimersAsync();
+    const run = await job.promise;
+    expect(run.scenarios).toHaveLength(6);
+    expect(run.spectra.map((z) => z.re.length)).toEqual(Array(6).fill(freq.length));
+    expect(run.drt).toHaveLength(6);
+  });
+});

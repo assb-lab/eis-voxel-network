@@ -28,6 +28,7 @@
 
 - 接触喪失とクラックは列や面の単位でしか増やせません。そのため、seed で決めた順に 1 つずつ増やしていく入れ子の列を作り、目標に最も近い数を選びます。接触を失う列やクラック面が増えても抵抗は下がりません（Rayleigh の単調性）。そのため、数は二分探索で求めます。経路が切れて ∞ になる数は選びません。
 - interphase の r_A は連続量なので、目標に一致するまで解きます（Illinois 法）。上限は、接触部の面積で割った r_A/A_contact が残りの増加に等しくなる値です。interphase を加えると抵抗は少なくとも r_A/A_contact だけ増えるので（Thomson の原理）、この上限で解が挟まれます。
+- 組み合わせの中の接触喪失とクラックは、次の段階の目標を超えない数から選びます。interphase は抵抗を足すことしかできないので、粗い格子で離散的な段階が目標を超えると、残りを埋められなくなるためです。
 - 組み合わせでの割り当ては、**加える順序による一つの規約**です。機構どうしは相互作用するので、同じ試料の counterfactual（[counterfactuals.md](counterfactuals.md)）で求める Shapley 配分とは一致しません。
 
 ## 例
@@ -91,7 +92,7 @@
 
 The same sample gets contact loss (top-electrode columns grown from seeded clusters), a contiguous horizontal crack at a given depth, a top interphase, contact loss + interphase, and contact loss + crack + interphase. Each scenario is sized so that the sample's DC resistance rises by the same amount over a reference: no cracks, full contact on both electrodes, interphases removed, and charge transfer as set per electrode, else the default. The spectra are then overlaid.
 
-Contact loss and cracks are discrete. They grow along a nested, seeded order, so the resistance never falls (Rayleigh monotonicity), and the count closest to the target is found by bisection. The interphase r_A is solved to the target by Illinois regula falsi, bracketed by the Thomson bound r_A/A_contact. In combinations the target is shared out by order of addition: contact loss takes 1/2, or contact loss 1/3 and the crack the next 1/3, and the interphase fills the rest. This allocation is a convention and is not the counterfactual Shapley share.
+Contact loss and cracks are discrete. They grow along a nested, seeded order, so the resistance never falls (Rayleigh monotonicity), and the count closest to the target is found by bisection. The interphase r_A is solved to the target by Illinois regula falsi, bracketed by the Thomson bound r_A/A_contact. In combinations the target is shared out by order of addition: contact loss takes 1/2, or contact loss 1/3 and the crack the next 1/3, and the interphase fills the rest. A discrete step in a combination never passes the goal of the step after it, so the interphase, which can only add resistance, always has a remainder to fill on coarse grids too. This allocation is a convention and is not the counterfactual Shapley share.
 
 In the default 24 × 24 sample at +30 %, the DRT shows the following:
 

@@ -161,6 +161,25 @@ describe("scenarios", () => {
     expect(vci.r).toBeCloseTo(byId.interphase.r, 6);
   });
 
+  test("on coarse grids the discrete steps of a combination stay below the target", () => {
+    // The crack count closest to 2/3 of the target overshoots the whole target here.
+    const coarse = generateGrains({
+      nx: 3,
+      ny: 3,
+      grain: 3,
+      gbLines: true,
+      voidFraction: 0.2,
+      voidCluster: 2,
+      seed: 1,
+    });
+    const out = degradationScenarios(coarse, p, { increase: 0.5, seed: 2 });
+    for (const id of ["interphase", "voidInterphase", "voidCrackInterphase"] as const) {
+      const x = out.find((sc) => sc.id === id)!;
+      expect(x.interphaseRA).toBeGreaterThan(0);
+      expect(Math.abs(x.deltaR / x.target - 1)).toBeLessThan(1e-7);
+    }
+  });
+
   test("no increase gives the reference six times; invalid inputs are refused", () => {
     const zero = degradationScenarios(s, p, { increase: 0, seed: 1 });
     for (const x of zero) {

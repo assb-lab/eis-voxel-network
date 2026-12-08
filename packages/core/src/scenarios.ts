@@ -23,7 +23,9 @@ import { buildNetwork, dcResistance } from "./solver.ts";
  * (Rayleigh monotonicity), and the count closest to the target is chosen. The
  * interphase r_A is continuous and is solved to the target. In combinations the
  * target is shared out: contact loss takes 1/2 (or 1/3), the crack the next
- * 1/3, and the interphase fills the rest.
+ * 1/3, and the interphase fills the rest. A discrete step in a combination
+ * never passes the goal of the step after it, so the interphase (which can
+ * only add resistance) always has something left to fill.
  */
 
 export const SCENARIOS = [
@@ -156,9 +158,14 @@ function dc(s: Structure, p: ModelParams): number {
 
 /**
  * The count k in [0, max] whose resistance f(k) is closest to `goal`, for a
- * non-decreasing f (∞ when the path is cut).
+ * non-decreasing f (∞ when the path is cut), with f(k) ≤ cap (cap ≥ goal).
  */
-function closestCount(eval_: (k: number) => number, max: number, goal: number): number {
+function closestCount(
+  eval_: (k: number) => number,
+  max: number,
+  goal: number,
+  cap = Infinity,
+): number {
   const memo = new Map<number, number>();
   const f = (k: number) => {
     let v = memo.get(k);
@@ -177,7 +184,8 @@ function closestCount(eval_: (k: number) => number, max: number, goal: number): 
   if (lo === 0) return 0;
   const above = f(lo);
   const below = f(lo - 1);
-  return !Number.isFinite(above) || goal - below <= above - goal ? lo - 1 : lo;
+  // f(lo − 1) < goal ≤ cap, so the step below is always allowed.
+  return !Number.isFinite(above) || above > cap || goal - below <= above - goal ? lo - 1 : lo;
 }
 
 /** r_A of the top interphase that brings the resistance to `goal` (0 if it is already there). */
@@ -281,13 +289,14 @@ export function degradationScenarios(
       interphaseRA: parts.rA,
     };
   };
-  const gapsFor = (goal: number) =>
-    closestCount((k) => dc(ref.structure, withGaps(ref.params, k)), nx - 1, goal);
-  const crackFor = (gapCount: number, goal: number) =>
+  const gapsFor = (goal: number, cap?: number) =>
+    closestCount((k) => dc(ref.structure, withGaps(ref.params, k)), nx - 1, goal, cap);
+  const crackFor = (gapCount: number, goal: number, cap?: number) =>
     closestCount(
       (k) => dc(withCrack(ref.structure, k), crackParams(withGaps(ref.params, gapCount))),
       ny < 2 ? 0 : nx - 1,
       goal,
+      cap,
     );
   const fill = (gapCount: number, crack: number) => {
     const st = withCrack(ref.structure, crack);
@@ -296,9 +305,10 @@ export function degradationScenarios(
     return solveInterphase(st, q, layer, rRef + target);
   };
 
-  const g2 = gapsFor(rRef + target / 2);
-  const g3 = gapsFor(rRef + target / 3);
-  const c3 = crackFor(g3, rRef + (2 * target) / 3);
+  // Each discrete step stays within the goal of the next one.
+  const g2 = gapsFor(rRef + target / 2, rRef + target);
+  const g3 = gapsFor(rRef + target / 3, rRef + (2 * target) / 3);
+  const c3 = crackFor(g3, rRef + (2 * target) / 3, rRef + target);
   return [
     build("reference", { gaps: 0, crack: 0, rA: 0 }),
     build("void", { gaps: gapsFor(rRef + target), crack: 0, rA: 0 }),
