@@ -4,6 +4,7 @@ import {
   GB,
   PARAM_KEYS,
   areaSpecificGb,
+  emptyEdges,
   fitImpedance,
   filled,
   gaussian,
@@ -102,6 +103,40 @@ describe("structural degeneracies", () => {
       (g) => g.id,
     );
     expect(ids).toEqual(["voxelScale"]);
+  });
+
+  test("open cracks break the D_p invariances but keep (δ, σ_GB, ε_GB) and (L, A)", () => {
+    const cracks = emptyEdges(structure.nx, structure.ny);
+    cracks.v.fill(1, 0, structure.nx);
+    const cracked = { ...structure, cracks };
+    const all: ParamKey[] = ["delta", "sigmaGb", "epsGb", "particleSize", "area", "thickness"];
+    const ids = (crack?: { width: number; eps: number; sigma: number }) =>
+      structuralDegeneracies(all, cracked, { crack }).map((g) => g.id);
+    expect(ids()).toEqual(["gbScale", "sampleScale"]);
+    // Width 0 is the no-crack limit.
+    expect(ids({ width: 0, eps: 1, sigma: 0 })).toEqual([
+      "gbScale",
+      "gbGeometry",
+      "voxelScale",
+      "sampleScale",
+    ]);
+    const crack = { width: 1e-6, eps: 5, sigma: 1e-3 };
+    const z = (v: typeof truth) => simulate(cracked, toModelParams(v, { ...opts, crack }), f);
+    const a = z(truth);
+    const voxel = z({ ...truth, particleSize: truth.particleSize * 3, delta: truth.delta * 3 });
+    const gb = z({
+      ...truth,
+      delta: truth.delta * 7,
+      sigmaGb: truth.sigmaGb * 7,
+      epsGb: truth.epsGb * 7,
+    });
+    const sample = z({ ...truth, area: truth.area * 2, thickness: truth.thickness * 2 });
+    const changed = f.some((_, i) => Math.abs(voxel.re[i] / a.re[i] - 1) > 1e-3);
+    expect(changed).toBe(true);
+    for (let i = 0; i < f.length; i++) {
+      expect(gb.re[i] / a.re[i]).toBeCloseTo(1, 10);
+      expect(sample.re[i] / a.re[i]).toBeCloseTo(1, 10);
+    }
   });
 
   test("the invariances are exact for face boundaries", () => {
