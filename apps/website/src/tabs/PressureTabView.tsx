@@ -87,22 +87,24 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     paramsKey: string;
     value: Counterfactuals;
   } | null>(null);
-  const fitting = progress !== null;
   useEffect(() => {
-    if (fitting) return;
+    if (busy) return;
+    // A superseded or cancelled job must not touch the results kept on screen.
+    let live = true;
     let job: ReturnType<typeof counterfactualsAsync> | null = null;
     const timer = setTimeout(() => {
       job = counterfactualsAsync(tab.structure, params);
       job.promise
-        .then((value) => setCf({ structure: tab.structure, paramsKey, value }))
-        .catch(() => setCf(null));
+        .then((value) => live && setCf({ structure: tab.structure, paramsKey, value }))
+        .catch(() => live && setCf(null));
     }, 300);
     return () => {
+      live = false;
       clearTimeout(timer);
       job?.cancel();
     };
     // params is captured through paramsKey.
-  }, [tab.structure, paramsKey, fitting]);
+  }, [tab.structure, paramsKey, busy]);
 
   useEffect(() => () => cancelRef.current?.(), []);
 
