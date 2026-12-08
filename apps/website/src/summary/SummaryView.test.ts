@@ -99,6 +99,15 @@ test("summary table CSV keeps the contact arrangement and gap, not only the rate
   expect(contactCells(tab, "bottom").mask).toBe("1".repeat(nx));
   expect(contactCells(tab, "bottom").rate).toBe(100);
   expect(contactCells(newProject().tabs[0], "top").mask).toBe("");
+  // Interphase and charge transfer go to the CSV in SI units, empty when off.
+  tab.electrodes.top = {
+    ...tab.electrodes.top,
+    interphase: { thickness: 1e-8, sigma: 1e-4, eps: 10 },
+    chargeTransfer: { r: 1e-4, c: 0.1 },
+  };
+  expect(contactCells(tab, "top").interphase).toEqual(["1e-8", "0.0001", "10", "false"]);
+  expect(contactCells(tab, "top").chargeTransfer).toEqual(["0.0001", "0.1"]);
+  expect(contactCells(tab, "bottom").chargeTransfer).toEqual(["", ""]);
   // CSV-only columns stay out of the on-screen table.
   const html = renderToStaticMarkup(createElement(SummaryView, { project }));
   expect(html).toContain("contact.top (%)");

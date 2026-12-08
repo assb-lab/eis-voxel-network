@@ -6,6 +6,7 @@ import {
   EPS0,
   GB,
   hasGaps,
+  hasInterfaceLayers,
   type CrackProps,
   type ElectrodeContacts,
   type Structure,
@@ -22,6 +23,8 @@ import {
  * break the δ invariances (their along-layer cross-section is δ·d). Open cracks
  * break the two D_p invariances: a crack face w/[d²(σ + iωε₀ε)] keeps its own w,
  * so in the sample it scales as 1/D_p (more crack layers in L at a smaller voxel).
+ * Electrode gaps, interphases and charge transfer are physical (∝ 1/A, not L/A),
+ * so they break the (L, A) invariance.
  */
 
 export interface InvariantGroup {
@@ -43,7 +46,7 @@ export function structuralDegeneracies(
   opts?: { electrodes?: ElectrodeContacts; crack?: CrackProps },
 ): InvariantGroup[] {
   const legacy = s.cells.includes(GB);
-  const fixedGap = hasGaps(opts?.electrodes);
+  const fixedGap = hasGaps(opts?.electrodes) || hasInterfaceLayers(opts?.electrodes);
   const cracks = anyFace(s.cracks) && (opts?.crack ?? DEFAULT_CRACK).width > 0;
   return GROUPS.filter(
     (g) =>

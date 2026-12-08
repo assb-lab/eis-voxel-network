@@ -1,13 +1,28 @@
-import { EPS0, countCells, type ModelParams, type Structure } from "./model.ts";
-import { buildNetwork, hasDcPath, sampleImpedance } from "./solver.ts";
+import {
+  EPS0,
+  countCells,
+  hasInterfaceLayers,
+  withoutInterfaceLayers,
+  type ModelParams,
+  type Structure,
+} from "./model.ts";
+import { buildNetwork, dcResistance } from "./solver.ts";
 
 export interface Macroscopic {
-  /** DC resistance of the sample (no Rs / electrode) [Ω]. */
+  /** DC resistance of the sample with its electrode interfaces (no Rs / CPE) [Ω]. */
   rTotal: number;
-  /** DC resistance without grain-boundary resistance (bulk + void tortuosity) [Ω]. */
+  /**
+   * DC resistance without grain-boundary resistance (bulk + void tortuosity), and
+   * without electrode interphase / charge transfer [Ω].
+   */
   rBulk: number;
-  /** rTotal − rBulk: apparent grain-boundary resistance [Ω]. */
+  /** Apparent grain-boundary resistance: (rTotal − rInterface) − rBulk [Ω]. */
   rGb: number;
+  /**
+   * Added by the electrode interphases and charge transfer: rTotal minus the same
+   * network without them (current redistribution included) [Ω]; 0 without them.
+   */
+  rInterface: number;
   /** Total (effective) conductivity L / (R A) [S/m]. */
   sigmaTotal: number;
   sigmaBulkApparent: number;
@@ -21,8 +36,6 @@ export interface Macroscopic {
   gbInterfaceFraction: number;
 }
 
-const F_DC = 1e-7;
-
 /** Macroscopic quantities derived from the network (as one would read them from a fit). */
 export function macroscopic(
   s: Structure,
@@ -30,11 +43,16 @@ export function macroscopic(
   origin?: { x: number; y: number },
 ): Macroscopic {
   const net = buildNetwork(s, p, origin);
-  const rTotal = hasDcPath(net, p) ? sampleImpedance(net, p, [F_DC]).re[0] : Infinity;
-  const rBulk = hasDcPath(net, p, true)
-    ? sampleImpedance(net, p, [F_DC], { idealGb: true }).re[0]
-    : Infinity;
-  const rGb = Number.isFinite(rTotal) && Number.isFinite(rBulk) ? Math.max(0, rTotal - rBulk) : NaN;
+  const rTotal = dcResistance(net, p);
+  // Bulk and boundaries are read from the sample without its interface layers.
+  const layers = hasInterfaceLayers(p.electrodes);
+  const p0 = layers ? { ...p, electrodes: withoutInterfaceLayers(p.electrodes!) } : p;
+  const net0 = layers ? buildNetwork(s, p0, origin) : net;
+  const rSample = layers ? dcResistance(net0, p0) : rTotal;
+  const rBulk = dcResistance(net0, p0, true);
+  const rGb =
+    Number.isFinite(rSample) && Number.isFinite(rBulk) ? Math.max(0, rSample - rBulk) : NaN;
+  const rInterface = !layers ? 0 : Number.isFinite(rSample) ? Math.max(0, rTotal - rSample) : NaN;
   const g = p.thickness / p.area;
   const counts = countCells(s);
   const n = s.nx * s.ny;
@@ -42,6 +60,7 @@ export function macroscopic(
     rTotal,
     rBulk,
     rGb,
+    rInterface,
     sigmaTotal: g / rTotal,
     sigmaBulkApparent: g / rBulk,
     sigmaGbApparent: Number.isNaN(rGb) ? NaN : rGb > 0 ? g / rGb : Infinity,

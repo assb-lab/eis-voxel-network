@@ -141,6 +141,7 @@ describe("registration", () => {
         "run_fit",
         "run_simulation",
         "set_crack_properties",
+        "set_electrode_interface",
         "set_parameters",
         "undo_voxels",
         "update_voxels",
@@ -175,7 +176,7 @@ describe("registration", () => {
     };
     expect(() => registerWebMcp(deps, mc)).not.toThrow();
     await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(11);
+    expect(warn).toHaveBeenCalledTimes(12);
     warn.mockRestore();
   });
 });
@@ -345,6 +346,51 @@ describe("changing", () => {
     expect(tab.result).toBeNull();
     const s = await call("get_active_tab");
     expect((s.tab as { model: { cracks: unknown } }).model.cracks).toBeNull();
+  });
+
+  test("electrode interface layers: validated, contacts enabled, partial updates", async () => {
+    const id = getProject().tabs[0].id;
+    updateTab(id, { result: { chi2: 1 } as never, electrodes: undefined });
+    for (const bad of [
+      { side: "left", charge_transfer: { r: 1, c: 0 } },
+      { side: "top", charge_transfer: { r: 0, c: 0 } },
+      { side: "top", interphase: { thickness: 1e-8, sigma: -1, eps: 1 } },
+      { side: "top" },
+    ])
+      expect(await call("set_electrode_interface", bad)).toMatchObject({
+        ok: false,
+        kind: "input",
+      });
+    expect(getProject().tabs[0].electrodes).toBeUndefined();
+    const z0 = (await call("get_impedance")).metrics as { rTotal: number };
+    const r = await call("set_electrode_interface", {
+      side: "both",
+      charge_transfer: { r: 1e-4, c: 0.1 },
+    });
+    expect(r).toMatchObject({
+      ok: true,
+      enabledContactModel: true,
+      previous: { top: null, bottom: null },
+      current: { top: { charge_transfer: { r: 1e-4, c: 0.1 }, interphase: null } },
+    });
+    let tab = getProject().tabs[0];
+    expect(tab.result).toBeNull();
+    expect(tab.electrodes?.top.mask.every((v) => v === 1)).toBe(true);
+    // r_ct on every patch of both electrodes adds at least 2·r_ct/A at DC (equal
+    // patch currents); this grid has voids at the electrodes, so it adds more.
+    const m = (await call("get_impedance")).metrics as { rTotal: number; rInterface: number };
+    expect(m.rInterface).toBeGreaterThanOrEqual(((2 * 1e-4) / tab.specs.area.value) * (1 - 1e-9));
+    expect(m.rTotal - m.rInterface).toBeCloseTo(z0.rTotal, 6);
+    // Omitted settings stay; null switches one off on the given side only.
+    await call("set_electrode_interface", {
+      side: "top",
+      interphase: { thickness: 1e-8, sigma: 1e-4, eps: 10 },
+      charge_transfer: null,
+    });
+    tab = getProject().tabs[0];
+    expect(tab.electrodes?.top).toMatchObject({ interphase: { thickness: 1e-8 } });
+    expect(tab.electrodes?.top.chargeTransfer).toBeUndefined();
+    expect(tab.electrodes?.bottom.chargeTransfer).toEqual({ r: 1e-4, c: 0.1 });
   });
 
   test("errors are values, never exceptions", async () => {

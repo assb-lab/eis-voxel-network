@@ -64,7 +64,7 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 - 導電率スペクトル `σ′(f) = (L/A)·Re(1/Z)`
 - 見かけの σ_bulk / σ_GB（試料全体の巨視量）と、フィットした voxel の σ_bulk / σ_GB（微視的な材料定数）は区別して表示します
 
-電極間に抵抗経路がない構造（全 Void や試料を横断する Void 層など）では、`R_total = ∞`、`σ_total = 0` です。抵抗差から粒界成分を定義できない場合は欠測表示にします。接続している構造の DC 抵抗は低周波（10⁻⁷ Hz）で近似します。
+電極間に抵抗経路がない構造（全 Void や試料を横断する Void 層など）では、`R_total = ∞`、`σ_total = 0` です。抵抗差から粒界成分を定義できない場合は欠測表示にします。接続している構造の DC 抵抗は、抵抗を持つ素子の容量を開放して求めます。時定数の長い緩和（たとえば r_ct·c_dl が大きい電荷移動）でも DC の極限になります。
 
 ### 圧力間の共有フィット
 
@@ -120,6 +120,12 @@ Eckhardt et al. の nodal network を 2D で実装しています。
 「独立した界面接触マスクを使用」を有効にすると、上下の電極ごとに列単位の接触・非接触、δ_gap、ε_gapを設定できます。非接触部は面積A/nxの平板容量で、試料厚さLと独立です。δ_gap = 0 の列は電気的に接触なので、接触として表示・集計します。接触率は内部のVoid率と分けて表示し、サマリーCSVには上下それぞれのδ_gap、ε_gap、列ごとの接触（1/0）も出力します。旧形式のGBセルがある構造では列の実幅と A/nx が合わないため、警告を表示します。モデル図・SVG/PNGには非接触部を赤枠で示します。新しい列は接触としてリサイズし、保存・複製・次の圧力タブにも引き継ぎます。マスク変更で古いフィット結果を無効化します。
 
 既定は無効で、旧データの結果は保持します。有効化時だけδ_gapの初期値をL/5000とし、その後Lを変えても自動変更しません。δ_gapとε_gapは外部情報で与える固定値です。接触マスクの再分配はDRTの「試料」モードにも含み、一括Rs・CPEだけを除きます。[解析解と原著図6・7の傾向検証](docs/contact-validation.md) を記録しています。
+
+### 接触部の interphase と電荷移動
+
+接触マスクを使うと、上下の電極ごとに接触部（各列の面積 A/nx）へ interphase `z_A = d/(σ + jωε₀ε_r)` と電荷移動 `z_A = 1/(1/r_ct + jωc_dl)` を独立に加えられます（既定は off）。非接触の列には加えません。interphase だけは、剥離後も残る層として gap と直列にもできます。これらは物理単位で一度だけ加えるので、L に比例しません。電荷移動は一括の電極 CPE とは別の素子で、両方を使うと二重計上の注意を出します。
+
+巨視的な量は `R_total = R_bulk + R_GB + R_iface` に分けます。R_bulk と R_GB は界面層を除いた網から求め、R_iface は電流の再分配を含みます。interphase は d/σ と ε/d だけが効くため、面積比の r_A と c_A も表示します。値は固定入力で、フィットは #76 Phase 2 で扱います。詳細と解析解による検証は [docs/electrode-interface.md](docs/electrode-interface.md) にあります。
 
 ### クラック面
 
@@ -218,6 +224,7 @@ freq/Hz,Re(Z)/Ohm,-Im(Z)/Ohm
 - `cells` は 1 セル 1 文字（`0` = Bulk、`1` = 旧形式の粒界、`2` = Void、上の行から）
 - `edges` は voxel 境界ごとに 1 文字（`1` = 粒界）。横に並ぶ境界 (nx−1)·ny 本（行ごと）、続けて縦に並ぶ境界 nx·(ny−1) 本
 - `cracks`（クラックがあるときだけ）は `edges` と同じ並びで `1` = クラック。開口の値はタブの `crack: { width, eps, sigma }`（SI）
+- 接触マスクはタブの `electrodes.top` / `electrodes.bottom`（`mask`、`gap`、`eps`）。界面層があれば `interphase: { thickness, sigma, eps }`、`chargeTransfer: { r, c }`、`interphaseUnderGap` も持ちます（SI）
 - パラメータは SI 単位で保存
 - v1（過程なし）のファイルは読込時に「1st 加圧」1 つへ自動移行します
 
@@ -248,7 +255,7 @@ node packages/cli/dist/eis-voxel.mjs sweep project.eisvoxel.json --param sigmaGb
 [WebMCP](https://github.com/webmachinelearning/webmcp) に対応したブラウザでは、Web アプリが `document.modelContext` にツールを登録します。ブラウザ内の AI エージェントが、開いているプロジェクトを読み取ったり操作したりできます。サーバー不要で、単一の `index.html` でも動きます。
 
 - **読み取り:** `get_project_state`、`get_active_tab`、`get_impedance`、`get_fit_result`、`run_simulation`（パラメータを変えた試算で、プロジェクトは変わりません）
-- **変更:** `set_parameters`、`set_crack_properties`、`run_fit`、`update_voxels`（クラック面も）、`undo_voxels`、`redo_voxels`
+- **変更:** `set_parameters`、`set_crack_properties`、`set_electrode_interface`、`run_fit`、`update_voxels`（クラック面も）、`undo_voxels`、`redo_voxels`
   - 画面と同じ経路で処理します（入力の検証、フィット結果の無効化、モデルエディタの元に戻す）
   - 削除する操作はありません
 - **対応していないブラウザ:** 何も登録せず、これまでどおり動きます
@@ -329,13 +336,15 @@ EIS Voxel Network simulates and fits the impedance of solid electrolytes whose g
 
 The 2D model assumes a strip uniform in depth; pressure labels select structures and properties rather than enter a constitutive pressure law. Face δ elements are added outside the voxel thickness conversion as a thin-layer approximation. Staircase boundaries overestimate inclined area (√2 for an ideal 45° layer, suggesting a resistance factor 1/√2 in that ideal case, not a general network correction). Legacy GB cells have arrangement-dependent geometry and should be converted and rechecked for quantitative work. The finite grid has N−1 internal boundaries for N stacked grains, not periodic boundary conditions. See the [interface and representative-volume design](docs/interface-and-volume-conventions.md) for the next changes.
 
+**Electrode interphase and charge transfer.** With contact masks enabled, each electrode's contact patches (A/nx per column) can carry an interphase `z_A = d/(σ + jωε₀ε_r)` and charge transfer `z_A = 1/(1/r_ct + jωc_dl)`, independently and off by default. Gap columns get neither, but the interphase can optionally stay under them, in series with the gap. Both are added once in physical units (not scaled with L). Charge transfer is separate from the lumped electrode CPE, and using both warns about double counting. The DC resistance splits as `R_total = R_bulk + R_GB + R_iface`, with R_bulk and R_GB taken from the network without the layers. Only d/σ and ε/d of the interphase matter, so r_A and c_A are shown. The values are fixed inputs; fitting comes with #76 Phase 2. See [docs/electrode-interface.md](docs/electrode-interface.md).
+
 **Crack faces.** Cracks are drawn on voxel faces as a layer separate from grain boundaries (editor keys c / x). Each cracked face adds a thin layer `z_A = w/(σ_c + jωε₀ε_c)` per face area d² in series on the branch that crosses it, in series with the GB element on a boundary face; new cracks never add boundaries. Opening w, ε_c and σ_c are fixed per tab (default 1 µm, 1, 0 = empty). w = 0 is the no-crack limit, and an empty full-width crack removes the DC path. Like every grid element a crack recurs in each of the L/H stacked volumes, so it represents a crack density rather than one crack through the sample. Cracks stay in the R_bulk network (apparent σ_bulk, not R_GB). Face counts, orientation, projected blocking and length are 2D cross-section statistics. See [docs/cracks.md](docs/cracks.md).
 
 **Regular-grain end correction.** Finite ends remain the default. The optional half-GB correction adds δ/2 on each bulk end face, restoring N layers for N regular grains (no GB on void end faces). It applies with auto k×k boundaries, ny divisible by k, no legacy GB voxels and no gap columns on either electrode (an all-contact mask is fine). It is an explicit regular-grain approximation, not periodic boundary conditions or a physical electrode interface. When an edit rules it out, the setting is kept, the reason is shown and it applies again once the conditions return; the summary CSV records whether it was applied. The option persists in projects and summary CSV, while model figures carry ½GB and an end_corrected filename suffix. Grain generation starts from the current k, shows the resulting d = D_p/g and sets k to g while keeping D_p; Undo/Redo restores k with the structure unless k was changed by hand since. Old projects are not inferred or rewritten.
 
 **Command line.** `eis-voxel` (build with `vp run @eis/cli#build`, then `node packages/cli/dist/eis-voxel.mjs`) runs `inspect`, `simulate`, `drt`, `fit`, `fit-global`, `rve` and `sweep` on a saved project, for scripts and AI agents. It shares the engine and project model with the app, so a tab gives the same results; results go to stdout as JSON or CSV in SI units, messages to stderr, and the input is never modified. See [docs/cli.md](docs/cli.md).
 
-**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result` and `run_simulation` (what-if, no change), and `set_parameters`, `set_crack_properties`, `run_fit`, `update_voxels` (cells, boundaries and cracks), `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
+**WebMCP.** Where the browser supports [WebMCP](https://github.com/webmachinelearning/webmcp), the app registers tools on `document.modelContext` for in-browser AI agents: read-only `get_project_state`, `get_active_tab`, `get_impedance`, `get_fit_result` and `run_simulation` (what-if, no change), and `set_parameters`, `set_crack_properties`, `set_electrode_interface`, `run_fit`, `update_voxels` (cells, boundaries and cracks), `undo_voxels`, `redo_voxels`, which go through the app's own validation, result invalidation and editor undo; none deletes anything. Without the API nothing is registered. Chrome needs the origin trial (149+) or `chrome://flags/#enable-webmcp-testing`; build with `WEBMCP_ORIGIN_TRIAL_TOKEN=<token>` to embed a token. See [docs/webmcp.md](docs/webmcp.md).
 
 **Development checks.** There is no CI. Vite+ git hooks (enabled by `vp install` through `prepare: vp config`) run `vp staged` before each commit and `vp run ready` (check, all tests, single-file build) before each push. Run `vp run ready` before merging a PR as well. Set `VP_GIT_HOOKS=0` to skip the hooks once.
 

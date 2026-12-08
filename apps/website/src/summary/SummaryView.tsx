@@ -3,6 +3,7 @@ import {
   areaSpecificGb,
   crackStats,
   contactFraction,
+  hasInterfaceLayers,
   inContact,
   specValues,
   type ParamKey,
@@ -107,19 +108,36 @@ function useSummary(
 /**
  * Contact settings of one electrode for the summary table: rate [%], and for CSV
  * the gap depth [nm], its permittivity and the mask (one character per column,
- * 1 = electrical contact, so a zero-depth gap counts as contact). Empty without contacts.
+ * 1 = electrical contact, so a zero-depth gap counts as contact), and the
+ * interphase / charge transfer (SI, empty when off). Empty without contacts.
  */
 export function contactCells(
   tab: PressureTab,
   side: "top" | "bottom",
-): { rate: number; gapNm: string; eps: string; mask: string } {
+): {
+  rate: number;
+  gapNm: string;
+  eps: string;
+  mask: string;
+  interphase: [string, string, string, string];
+  chargeTransfer: [string, string];
+} {
   const c = tab.electrodes?.[side];
-  if (!c) return { rate: 100, gapNm: "", eps: "", mask: "" };
+  const l = c?.interphase;
+  const ct = c?.chargeTransfer;
+  const layers = {
+    interphase: (l
+      ? [String(l.thickness), String(l.sigma), String(l.eps), String(!!c!.interphaseUnderGap)]
+      : ["", "", "", ""]) as [string, string, string, string],
+    chargeTransfer: (ct ? [String(ct.r), String(ct.c)] : ["", ""]) as [string, string],
+  };
+  if (!c) return { rate: 100, gapNm: "", eps: "", mask: "", ...layers };
   return {
     rate: 100 * contactFraction(c),
     gapNm: String(Number((c.gap / 1e-9).toPrecision(12))),
     eps: String(c.eps),
     mask: c.mask.map((_, x) => (inContact(c, x) ? "1" : "0")).join(""),
+    ...layers,
   };
 }
 
@@ -248,6 +266,13 @@ export function SummaryView({ project }: { project: Project }) {
       m((s) => s.metrics.rGb),
       1,
     ),
+    ...(project.tabs.some((tab) => hasInterfaceLayers(tab.electrodes))
+      ? trend(
+          "$R$_{iface}",
+          m((s) => s.metrics.rInterface),
+          3,
+        )
+      : []),
   ]);
   const cap = withProcesses([
     ...trend(
@@ -344,6 +369,25 @@ export function SummaryView({ project }: { project: Project }) {
           csv: (r: Row) => cells(r).mask,
           csvOnly: true,
         },
+        ...(
+          [
+            "interphase_d (m)",
+            "interphase_sigma (S/m)",
+            "interphase_eps",
+            "interphase_under_gap",
+          ] as const
+        ).map((name, i) => ({
+          head: `${side}_${name}`,
+          get: () => "",
+          csv: (r: Row) => cells(r).interphase[i],
+          csvOnly: true,
+        })),
+        ...(["r_ct (Ω m²)", "c_dl (F/m²)"] as const).map((name, i) => ({
+          head: `${side}_${name}`,
+          get: () => "",
+          csv: (r: Row) => cells(r).chargeTransfer[i],
+          csvOnly: true,
+        })),
       ];
     }),
     // Cracks: the count on screen; arrangement and opening in the CSV.
@@ -421,6 +465,12 @@ export function SummaryView({ project }: { project: Project }) {
       head: "$R$_{GB} (Ω)",
       get: (r) => (r.sim ? formatSi(r.sim.metrics.rGb, "") : "…"),
       csv: (r) => (r.sim ? String(r.sim.metrics.rGb) : ""),
+    },
+    {
+      // Electrode interphase + charge transfer (0 without them).
+      head: "$R$_{iface} (Ω)",
+      get: (r) => (r.sim ? formatSi(r.sim.metrics.rInterface, "") : "…"),
+      csv: (r) => (r.sim ? String(r.sim.metrics.rInterface) : ""),
     },
     {
       head: `${t("model.void")} (%)`,

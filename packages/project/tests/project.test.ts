@@ -78,3 +78,50 @@ describe("crack faces in project files", () => {
     expect(ny).toBeGreaterThan(5);
   });
 });
+
+describe("electrode interface layers in project files", () => {
+  test("round trip, old contacts, validation, copies and fit invalidation", async () => {
+    const { continueFrom, sameFitInputs, summarizeTab } = await import("../src/index.ts");
+    const p = newProject();
+    const t = p.tabs[0];
+    const nx = t.structure.nx;
+    const side = { mask: Array(nx).fill(1), gap: 1e-7, eps: 1 };
+    t.electrodes = {
+      top: {
+        ...side,
+        interphase: { thickness: 1e-8, sigma: 1e-4, eps: 10 },
+        interphaseUnderGap: true,
+        chargeTransfer: { r: 1e-4, c: 0.1 },
+      },
+      bottom: { ...side },
+    };
+    const back = deserialize(serialize(p)).tabs[0];
+    expect(back.electrodes).toEqual(t.electrodes);
+    expect(tabModelOptions(back).electrodes?.top.chargeTransfer).toEqual({ r: 1e-4, c: 0.1 });
+    expect(summarizeTab(back, 0).model.electrodes?.top).toMatchObject({
+      interphase: { thickness: 1e-8 },
+      interphaseUnderGap: true,
+      chargeTransfer: { r: 1e-4, c: 0.1 },
+    });
+    expect(summarizeTab(back, 0).model.electrodes?.bottom).toMatchObject({
+      interphase: null,
+      chargeTransfer: null,
+    });
+    // Contacts saved before the layers existed still load, with the layers off.
+    const old = JSON.parse(serialize(p));
+    old.tabs[0].electrodes.top = { ...side };
+    expect(deserialize(JSON.stringify(old)).tabs[0].electrodes?.top.chargeTransfer).toBeUndefined();
+    for (const bad of [
+      { interphase: { thickness: 0, sigma: 1, eps: 1 } },
+      { chargeTransfer: { r: -1, c: 0 } },
+    ]) {
+      const json = JSON.parse(serialize(p));
+      json.tabs[0].electrodes.top = { ...side, ...bad };
+      expect(() => deserialize(JSON.stringify(json))).toThrow("Invalid electrode contacts");
+    }
+    const next = continueFrom(t, 200, t.processId);
+    expect(next.electrodes).toEqual(t.electrodes);
+    expect(next.electrodes).not.toBe(t.electrodes);
+    expect(sameFitInputs(t, { ...t, electrodes: structuredClone(t.electrodes) })).toBe(false);
+  });
+});

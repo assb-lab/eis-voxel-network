@@ -484,6 +484,19 @@ export function sameFitInputs(a: PressureTab, b: PressureTab): boolean {
   );
 }
 
+/**
+ * Contacts as first enabled: every column in contact, δ_gap = L/5000 and ε_gap = 1
+ * on both electrodes, no interphase or charge transfer.
+ */
+export function defaultContacts(tab: PressureTab): ElectrodeContacts {
+  const side = () => ({
+    mask: Array<number>(tab.structure.nx).fill(1),
+    gap: tab.specs.thickness.value / 5000,
+    eps: 1,
+  });
+  return { top: side(), bottom: side() };
+}
+
 /** Copy of a tab's model and settings for the next measurement. */
 export function continueFrom(last: PressureTab, pressure: number, processId: string): PressureTab {
   const tab = newTab(pressure, last.material, processId);
