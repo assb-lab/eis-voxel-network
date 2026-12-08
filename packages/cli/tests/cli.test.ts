@@ -1,5 +1,7 @@
 import {
   PARAM_KEYS,
+  combineCounterfactuals,
+  counterfactualCases,
   fitGlobal,
   generateGrains,
   logFrequencies,
@@ -19,7 +21,12 @@ import {
 } from "@eis/project";
 import { describe, expect, test } from "vite-plus/test";
 // The app's own computations (same functions the web worker runs).
-import { runFit, runSimulate } from "../../../apps/website/src/worker/compute.ts";
+import {
+  TaskCache,
+  runFit,
+  runSimulate,
+  runTask,
+} from "../../../apps/website/src/worker/compute.ts";
 import { main } from "../src/main.ts";
 import type { Io } from "../src/commands.ts";
 
@@ -146,6 +153,47 @@ describe("the CLI computes exactly what the app computes", () => {
     expect(saved.tabs[0].result?.start.sigmaGb).toBe(tab.specs.sigmaGb.value);
     // The input is untouched.
     expect(files["p.json"]).toBe(text);
+  });
+
+  test("counterfactual: the same DC resistances as the app's worker tasks", async () => {
+    const p = fixture();
+    const tab = p.tabs[1];
+    const side = (mask: number[]) => ({ mask, gap: 1e-7, eps: 1 });
+    tab.electrodes = {
+      top: {
+        ...side(Array.from({ length: 9 }, (_, x) => (x < 3 ? 0 : 1))),
+        interphase: { thickness: 1e-8, sigma: 1e-6, eps: 10 },
+      },
+      bottom: { ...side(Array(9).fill(1)), chargeTransfer: { r: 1e-4, c: 0.1 } },
+    };
+    const files = { "p.json": serialize(p) };
+    const r = await run(["counterfactual", "p.json", "--tab", "2"], files);
+    expect(r.code).toBe(0);
+    const out = JSON.parse(r.stdout).result;
+    const { mechanisms, cases } = counterfactualCases(tab.structure, tabModelParams(tab));
+    const cache = new TaskCache();
+    const app = combineCounterfactuals(
+      mechanisms,
+      cases.map(
+        (c, i) =>
+          runTask(
+            { type: "dc", key: i, structure: c.structure, params: c.params, idealGb: c.idealGb },
+            cache,
+          ) as number,
+      ),
+    );
+    expect(out.mechanisms).toEqual(["gb", "contact", "interphase", "chargeTransfer"]);
+    expect(out.rTotal).toBe(app.rTotal);
+    expect(out.interaction).toBe(app.interaction);
+    expect(out.shares.map((x: { shapley: number }) => x.shapley)).toEqual(
+      app.mechanisms.map((m) => app.shares[m]!.shapley),
+    );
+    expect(out.subsets).toHaveLength(16);
+    expect(out.subsets[15].present).toEqual(out.mechanisms);
+    const csv = await run(["counterfactual", "p.json", "-t", "2", "-f", "csv", "--plain"], files);
+    const rows = csv.stdout.trim().split("\n");
+    expect(rows[0]).toBe("mechanism,removeOne_Ohm,alone_Ohm,shapley_Ohm,min_Ohm,max_Ohm");
+    expect(rows.slice(1).map((l) => l.split(",")[0])).toEqual(out.mechanisms);
   });
 
   test("fit-global: the app's defaults and tab mapping", async () => {

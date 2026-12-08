@@ -249,6 +249,11 @@ export function buildNetwork(
   };
 }
 
+/** Whether any branch of the network contains a grain-boundary element. */
+export function hasGbElements(net: Network): boolean {
+  return net.classes.some((k) => k[K_GB_CROSS] + k[K_GB_ALONG] + k[K_GB_IFACE] + k[K_GB_END] > 0);
+}
+
 /**
  * Per-kind element values for given parameters. With `idealGb` the grain
  * boundaries are removed from the transport problem: crossing a boundary costs

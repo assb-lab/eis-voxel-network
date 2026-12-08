@@ -13,6 +13,9 @@ Commands
   fit-global   Fit several tabs with shared parameters (JSON; --write applies the values)
   rve          Representative-volume check: whole grid vs its four quadrants (JSON)
   sweep        Sweep one parameter: macroscopic values, or spectra with --spectra (CSV)
+  counterfactual
+               DC resistance without each degradation mechanism (grain boundaries,
+               cracks, contact loss, interphase, charge transfer) and its shares (JSON)
 
 Input
   A project saved by the web app (v2 or v1 JSON); "-" reads it from stdin.
@@ -22,7 +25,8 @@ Options
   -t, --tab <id|n|P>     Tab: id, 1-based position, or pressure in MPa if unique
                          (default: the active tab)
   -o, --output <file>    Write the result to a file instead of stdout
-  -f, --format json|csv  Output format (simulate/drt/sweep: JSON or CSV; others: JSON)
+  -f, --format json|csv  Output format (simulate/drt/sweep/counterfactual: JSON or CSV;
+                         others: JSON)
       --plain            CSV without the leading "# key: value" metadata lines
       --progress         Report fit iterations on stderr
       --fmin, --fmax, --per-decade <n>

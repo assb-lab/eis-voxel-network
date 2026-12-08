@@ -2,6 +2,7 @@ import {
   buildNetwork,
   computeDrt,
   currentMap,
+  dcResistance,
   fitImpedance,
   macroscopic,
   sampleImpedance,
@@ -88,6 +89,15 @@ export interface ExtrasTask {
   drtMode: DrtMode;
 }
 
+/** DC resistance of one model, e.g. one case of a counterfactual set. */
+export interface DcTask {
+  type: "dc";
+  key: number;
+  structure?: Structure;
+  params: ModelParams;
+  idealGb: boolean;
+}
+
 export interface DrtTask {
   type: "drt";
   freq: number[];
@@ -96,7 +106,7 @@ export interface DrtTask {
   lambda: number;
 }
 
-export type Task = SpectrumTask | ExtrasTask | DrtTask;
+export type Task = SpectrumTask | ExtrasTask | DcTask | DrtTask;
 
 export interface SpectrumOut {
   re: number[];
@@ -139,9 +149,10 @@ export class TaskCache {
   }
 }
 
-export function runTask(t: Task, cache: TaskCache): SpectrumOut | ExtrasOut | DrtResult {
+export function runTask(t: Task, cache: TaskCache): SpectrumOut | ExtrasOut | DrtResult | number {
   if (t.type === "drt") return computeDrt(t.freq, t.re, t.im, { lambda: t.lambda });
   const s = cache.structure(t.key, t.structure);
+  if (t.type === "dc") return dcResistance(cache.network(t.key, s, t.params), t.params, t.idealGb);
   if (t.type === "spectrum") {
     const net = cache.network(t.key, s, t.params);
     const z = t.sampleOnly

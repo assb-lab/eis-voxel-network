@@ -2,6 +2,7 @@ import {
   specValues,
   toModelParams,
   resizeContacts,
+  type Counterfactuals,
   type FitProgress,
   type Structure,
 } from "@eis/core";
@@ -21,7 +22,7 @@ import {
   type PressureTab,
 } from "../state/project.ts";
 import type { SimulateResult } from "../worker/compute.ts";
-import { fitAsync, simulateAsync } from "../worker/client.ts";
+import { counterfactualsAsync, fitAsync, simulateAsync } from "../worker/client.ts";
 import { DataFitPanel } from "./DataFitPanel.tsx";
 import { NumInput, ParamForm } from "./ParamForm.tsx";
 import { CrackPanel } from "./CrackPanel.tsx";
@@ -78,6 +79,32 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
     };
     // params is captured through paramsKey.
   }, [tab.structure, paramsKey, freq, tab.data, tab.drtLambda, showCurrent, currentF, drtMode]);
+
+  // Counterfactual resistances: one DC solve per subset of the mechanisms, so
+  // they run as their own cancellable job and pause while a fit is running.
+  const [cf, setCf] = useState<{
+    structure: Structure;
+    paramsKey: string;
+    value: Counterfactuals;
+  } | null>(null);
+  useEffect(() => {
+    if (busy) return;
+    // A superseded or cancelled job must not touch the results kept on screen.
+    let live = true;
+    let job: ReturnType<typeof counterfactualsAsync> | null = null;
+    const timer = setTimeout(() => {
+      job = counterfactualsAsync(tab.structure, params);
+      job.promise
+        .then((value) => live && setCf({ structure: tab.structure, paramsKey, value }))
+        .catch(() => live && setCf(null));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      job?.cancel();
+    };
+    // params is captured through paramsKey.
+  }, [tab.structure, paramsKey, busy]);
 
   useEffect(() => () => cancelRef.current?.(), []);
 
@@ -215,6 +242,8 @@ export function PressureTabView({ tab }: { tab: PressureTab }) {
           busy={busy}
           progress={progress}
           metrics={sim?.metrics ?? null}
+          counterfactuals={cf?.value ?? null}
+          counterfactualsStale={!cf || cf.structure !== tab.structure || cf.paramsKey !== paramsKey}
           onFit={runFit}
           onCancel={() => cancelRef.current?.()}
           error={fitError ?? simError}

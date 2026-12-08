@@ -4,6 +4,7 @@ import {
   resizeContacts,
   structuralDegeneracies,
   specValues,
+  type Counterfactuals,
   type FitProgress,
   type Macroscopic,
   type Weighting,
@@ -16,6 +17,7 @@ import { formatSi } from "../plot/ticks.ts";
 import { GB_AREAL, PARAM_META, fmtNum, symbolList } from "../state/params.ts";
 import { getProject, updateTab, spectrumPointCount, type PressureTab } from "../state/project.ts";
 import { checkSpectrumSize, MAX_PROJECT_POINTS, MAX_FIT_ITERATIONS } from "../state/limits.ts";
+import { CounterfactualTable } from "./CounterfactualTable.tsx";
 import { NumInput } from "./ParamForm.tsx";
 
 export async function readSpectrumFile(file: File) {
@@ -65,6 +67,8 @@ export function DataFitPanel({
   busy,
   progress,
   metrics,
+  counterfactuals = null,
+  counterfactualsStale = false,
   onFit,
   onCancel,
   error,
@@ -73,6 +77,10 @@ export function DataFitPanel({
   busy: boolean;
   progress: FitProgress | null;
   metrics: Macroscopic | null;
+  /** DC resistances without each degradation mechanism (none when the model has none). */
+  counterfactuals?: Counterfactuals | null;
+  /** The counterfactuals belong to earlier inputs and are being recomputed. */
+  counterfactualsStale?: boolean;
   onFit: () => void;
   onCancel: () => void;
   error: string | null;
@@ -410,6 +418,11 @@ export function DataFitPanel({
           <div className="fit-result">
             <h3>{t("metric.title")}</h3>
             <MetricsTable m={metrics} t={t} />
+          </div>
+        )}
+        {counterfactuals && counterfactuals.mechanisms.length > 0 && (
+          <div className="fit-result">
+            <CounterfactualTable cf={counterfactuals} stale={counterfactualsStale} />
           </div>
         )}
       </div>

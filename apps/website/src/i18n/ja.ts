@@ -377,6 +377,31 @@ export const ja: Record<MessageKey, string> = {
   "metric.rBulk": "R_bulk（void 含む）",
   "metric.rGb": "R_GB（見かけ）",
   "metric.rInterface": "R_iface（電極の界面層）",
+  "cf.title": "劣化機構を除いたときの DC 抵抗（counterfactual）",
+  "cf.mechanism": "機構",
+  "cf.removeOne": "これだけ除く",
+  "cf.removeOneHint":
+    "R_total − この機構だけを除いた R。ほかの機構がすべて残った状態での寄与です。",
+  "cf.alone": "これだけ残す",
+  "cf.aloneHint": "この機構だけを残した R − すべて除いた R。ほかの機構がない状態での寄与です。",
+  "cf.shapley": "Shapley 配分",
+  "cf.shapleyHint":
+    "除く順序すべてについて、この機構を除いたときの抵抗変化を平均した値。合計は R_total − R（すべて除く）に一致します。括弧内はその合計に対する割合です。",
+  "cf.range": "順序による範囲",
+  "cf.rangeHint":
+    "除く順序によって、この機構の抵抗変化がとりうる最小値と最大値。幅が広いほど、ほかの機構との相互作用が強いことを示します。",
+  "cf.rTotal": "R_total（すべての機構あり）",
+  "cf.rClean": "R（すべての機構を除く）",
+  "cf.interaction": "相互作用",
+  "cf.interactionHint":
+    "(R_total − R（すべて除く）) − Σ「これだけ残す」。正なら機構どうしが抵抗を強め合い、負なら重なり合っています。",
+  "cf.hint":
+    "各機構を取り除いた試料の DC 抵抗を計算し直した値です（Rs・CPE を除く）。粒界は抵抗のない理想粒界に、クラックは閉じた面に、接触喪失は全列接触に置き換え、interphase と電荷移動は取り除きます。内部の Void は微細構造として残します。機構どうしが相互作用するため、抵抗の増加を機構ごとの独立な和に分けられるとは限りません。どの順序で除くかによって配分が変わるので、Shapley 配分は一つの規約による値として見てください。",
+  "cf.m.gb": "粒界",
+  "cf.m.crack": "クラック",
+  "cf.m.contact": "接触喪失（電極の空隙）",
+  "cf.m.interphase": "Interphase",
+  "cf.m.chargeTransfer": "電荷移動",
   "metric.sigmaTotal": "σ_total",
   "metric.cGeo": "C_geo = ε0 εr,bulk A / L",
   "metric.voidFraction": "Void 率",

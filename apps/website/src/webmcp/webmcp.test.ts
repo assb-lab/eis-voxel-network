@@ -1,4 +1,5 @@
 import {
+  counterfactuals,
   anyFace,
   copyEdges,
   edgesOf,
@@ -78,6 +79,10 @@ const deps: Deps = {
   updateTab,
   setActive,
   simulate: async (req) => runSimulate({ type: "simulate", ...req }),
+  counterfactuals: (structure, params) => ({
+    promise: Promise.resolve().then(() => counterfactuals(structure, params)),
+    cancel: () => {},
+  }),
   fit: (req) => ({
     promise: Promise.resolve().then(() => runFit({ type: "fit", ...req }, () => {})),
     cancel: () => {},
@@ -134,6 +139,7 @@ describe("registration", () => {
     expect(registered.map((r) => r.tool.name).sort()).toEqual(
       [
         "get_active_tab",
+        "get_counterfactuals",
         "get_fit_result",
         "get_impedance",
         "get_project_state",
@@ -158,6 +164,7 @@ describe("registration", () => {
     expect(readOnly.sort()).toEqual(
       [
         "get_active_tab",
+        "get_counterfactuals",
         "get_fit_result",
         "get_impedance",
         "get_project_state",
@@ -176,7 +183,7 @@ describe("registration", () => {
     };
     expect(() => registerWebMcp(deps, mc)).not.toThrow();
     await Promise.resolve();
-    expect(warn).toHaveBeenCalledTimes(12);
+    expect(warn).toHaveBeenCalledTimes(13);
     warn.mockRestore();
   });
 });
@@ -222,6 +229,28 @@ describe("reading", () => {
     expect((r.model as { freq: number[] }).freq).toHaveLength(13);
     const bad = await call("run_simulation", { params: { sigmaGb: -1 } });
     expect(bad).toMatchObject({ ok: false, kind: "input" });
+  });
+});
+
+describe("counterfactuals", () => {
+  test("the DC resistance without each mechanism, for what-if parameters too", async () => {
+    const before = getProject();
+    const m = (await call("get_impedance")).metrics as { rGb: number; rBulk: number };
+    const r = await call("get_counterfactuals");
+    expect(r).toMatchObject({ ok: true, mechanisms: ["gb"] });
+    const [gb] = r.shares as { mechanism: string; removeOne: number; shapley: number }[];
+    expect(gb.mechanism).toBe("gb");
+    expect(gb.removeOne).toBeCloseTo(m.rGb, 6);
+    expect(gb.shapley).toBe(gb.removeOne);
+    expect(r.rClean as number).toBeCloseTo(m.rBulk, 6);
+    // A more resistive grain boundary costs more; the project stays as it was.
+    const what = await call("get_counterfactuals", { params: { sigmaGb: 1e-5 } });
+    expect((what.shares as { removeOne: number }[])[0].removeOne).toBeGreaterThan(gb.removeOne);
+    expect(getProject()).toBe(before);
+    expect(await call("get_counterfactuals", { params: { sigmaGb: -1 } })).toMatchObject({
+      ok: false,
+      kind: "input",
+    });
   });
 });
 

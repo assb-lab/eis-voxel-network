@@ -17,9 +17,12 @@ import {
   specValues,
   vIndex,
   validCrack,
+  type Counterfactuals,
   type FitProgress,
+  type ModelParams,
   type ParamKey,
   type ParamSpec,
+  type Structure,
 } from "@eis/core";
 import {
   defaultContacts,
@@ -52,6 +55,11 @@ export interface Deps {
   updateTab(id: string, patch: (t: PressureTab) => Partial<PressureTab>): void;
   setActive(id: string): void;
   simulate(req: Omit<SimulateRequest, "type">): Promise<SimulateResult>;
+  /** DC resistances without each degradation mechanism (see counterfactualsAsync). */
+  counterfactuals(
+    structure: Structure,
+    params: ModelParams,
+  ): { promise: Promise<Counterfactuals>; cancel: () => void };
   fit(
     req: Omit<FitRequest, "type">,
     onProgress: (p: FitProgress) => void,
@@ -304,6 +312,46 @@ export function createTools(d: Deps): ToolDef[] {
     async (input) => {
       const tab = tabOf(d, input);
       return { tab: tabRef(d, tab), result: tab.result };
+    },
+  );
+
+  def(
+    {
+      name: "get_counterfactuals",
+      title: "Get counterfactual resistances",
+      description: `DC resistance of a pressure tab with each subset of its degradation mechanisms removed: grain boundaries (made ideal), crack faces (closed), contact loss (full contact), electrode interphase and charge transfer (dropped). Per mechanism: removeOne (R_total − R without it), alone (R with only it − R without all), shapley (the change averaged over every removal order; the shares add up to R_total − rClean) and min/max over the orders; interaction = (R_total − rClean) − Σ alone. The mechanisms interact, so no additive split is implied. Optional parameter overrides as in run_simulation. Does not change the project. Internal voids stay as microstructure. ${UNITS}`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          tab: tabSchema,
+          params: {
+            type: "object",
+            properties: paramProps,
+            additionalProperties: false,
+            description: "Parameter overrides (SI)",
+          },
+        },
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async (input) => {
+      const tab = tabOf(d, input);
+      const values = { ...specValues(tab.specs), ...overrides(tab, input.params) };
+      const params = tabModelParams(tab, values);
+      const cf = await d.counterfactuals(tab.structure, params).promise;
+      return {
+        tab: tabRef(d, tab),
+        mechanisms: cf.mechanisms,
+        rTotal: cf.rTotal,
+        rClean: cf.rClean,
+        interaction: cf.interaction,
+        shares: cf.mechanisms.map((m) => ({ mechanism: m, ...cf.shares[m]! })),
+        subsets: cf.byPresent.map((r, mask) => ({
+          present: cf.mechanisms.filter((_, i) => mask & (1 << i)),
+          r,
+        })),
+      };
     },
   );
 
