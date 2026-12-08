@@ -8,6 +8,7 @@ import {
   VOID,
   type ModelParams,
   type Structure,
+  type ContactSurface,
   type ElectrodeContacts,
   voxelSize,
   canCorrectEnds,
@@ -38,7 +39,14 @@ const K_GAP_TOP = 5;
 const K_GAP_BOTTOM = 6;
 const K_GB_END = 7; // representative-volume end correction only: L = δ/2
 const K_CRACK = 8; // crack opening on a face: L = w, a = d² (thin layer, in series)
-const N_KINDS = 9;
+// Electrode interface layers per contact patch, in physical units (area A/nx).
+const K_INT_TOP = 9;
+const K_INT_BOTTOM = 10;
+const K_CT_TOP = 11;
+const K_CT_BOTTOM = 12;
+const N_KINDS = 13;
+/** Kinds added in physical units after the grid has been scaled to the sample. */
+const PHYSICAL = new Set([K_GAP_TOP, K_GAP_BOTTOM, K_INT_TOP, K_INT_BOTTOM, K_CT_TOP, K_CT_BOTTOM]);
 
 export interface Network {
   nx: number;
@@ -170,20 +178,35 @@ export function buildNetwork(
   const topClass = new Int32Array(nx);
   const botNode = new Int32Array(nx);
   const botClass = new Int32Array(nx);
+  // A contact patch carries the interphase and charge transfer; a gap is a capacitor
+  // (with the interphase in series only when it is kept under the gaps).
+  const terminal = (
+    side: ContactSurface | undefined,
+    x: number,
+    gap: number,
+    int: number,
+    ct: number,
+  ): number[] => {
+    if (!side) return [];
+    const contact = inContact(side, x);
+    return [
+      ...(contact ? [] : [gap]),
+      ...(side.interphase && (contact || side.interphaseUnderGap) ? [int] : []),
+      ...(side.chargeTransfer && contact ? [ct] : []),
+    ];
+  };
   for (let x = 0; x < nx; x++) {
     topNode[x] = index[x];
-    const top = opts.electrodes?.top;
-    const bottom = opts.electrodes?.bottom;
     topClass[x] = classOf([
       halfKind(s, x, 0, true),
       ...(opts.endCorrection && s.cells[x] === BULK ? [K_GB_END] : []),
-      ...(top && !inContact(top, x) ? [K_GAP_TOP] : []),
+      ...terminal(opts.electrodes?.top, x, K_GAP_TOP, K_INT_TOP, K_CT_TOP),
     ]);
     botNode[x] = index[(ny - 1) * nx + x];
     botClass[x] = classOf([
       halfKind(s, x, ny - 1, true),
       ...(opts.endCorrection && s.cells[(ny - 1) * nx + x] === BULK ? [K_GB_END] : []),
-      ...(bottom && !inContact(bottom, x) ? [K_GAP_BOTTOM] : []),
+      ...terminal(opts.electrodes?.bottom, x, K_GAP_BOTTOM, K_INT_BOTTOM, K_CT_BOTTOM),
     ]);
   }
 
@@ -262,20 +285,30 @@ function elementValues(
     c[K_GB_ALONG] = 0;
   }
   if (p.electrodes && net) {
-    // Convert only internal elements to physical sample units. Interface gaps
-    // are then added in physical units and never multiplied by the sample L/H.
+    // Convert only internal elements to physical sample units. Interface gaps,
+    // interphases and charge transfer are then added in physical units on each
+    // column's patch (A/nx) and never multiplied by the sample L/H.
     const scale = scaleFactor(net, p);
     for (let k = 0; k < N_KINDS; k++) {
-      if (k === K_GAP_TOP || k === K_GAP_BOTTOM) continue;
+      if (PHYSICAL.has(k)) continue;
       r[k] *= scale;
       c[k] /= scale;
     }
-    for (const [side, kind] of [
-      [p.electrodes.top, K_GAP_TOP],
-      [p.electrodes.bottom, K_GAP_BOTTOM],
+    const patch = p.area / net.nx;
+    for (const [side, gap, int, ct] of [
+      [p.electrodes.top, K_GAP_TOP, K_INT_TOP, K_CT_TOP],
+      [p.electrodes.bottom, K_GAP_BOTTOM, K_INT_BOTTOM, K_CT_BOTTOM],
     ] as const) {
-      r[kind] = side.gap > 0 ? Infinity : 0;
-      c[kind] = side.gap > 0 ? (EPS0 * side.eps * (p.area / net.nx)) / side.gap : 0;
+      r[gap] = side.gap > 0 ? Infinity : 0;
+      c[gap] = side.gap > 0 ? (EPS0 * side.eps * patch) / side.gap : 0;
+      if (side.interphase) {
+        const l = side.interphase;
+        set(int, l.thickness, patch, l.sigma, l.eps);
+      }
+      if (side.chargeTransfer) {
+        r[ct] = side.chargeTransfer.r / patch;
+        c[ct] = side.chargeTransfer.c * patch;
+      }
     }
   }
   return { r, c };

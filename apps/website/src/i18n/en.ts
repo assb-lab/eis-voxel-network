@@ -54,6 +54,17 @@ export const en = {
   "contact.void": "No contact (interface gap)",
   "contact.all": "All columns contact",
   "contact.none": "All columns gap",
+  "contact.layers": "Interface layers on the contact patches",
+  "contact.layersHint":
+    "Each column's contact patch (area A/nx) gets the layer in series, in physical units (not scaled with L). Interphase: z_A = d/(σ + jωε₀ε_r); charge transfer: z_A = 1/(1/r_ct + jωc_dl). Gap columns get neither, unless the interphase is kept under them. Fixed inputs, not fitted.",
+  "contact.interphase": "Interphase",
+  "contact.interphaseUnderGap": "Also under gap columns (in series with the gap)",
+  "contact.interphaseArea":
+    "r_A = d/σ = {r} Ω cm², c_A = ε₀ε_r/d = {c} µF cm⁻², f = {f}. Only these two matter: scaling d, σ and ε_r together changes nothing.",
+  "contact.chargeTransfer": "Charge transfer",
+  "contact.ctFreq": "f = 1/(2π r_ct c_dl) = {f}",
+  "contact.cpeDouble":
+    "The lumped electrode CPE is on as well: check that charge transfer is not counted twice.",
   "drt.cell": "Whole cell",
   "drt.sample": "Sample",
   "drt.cellHint":
@@ -272,8 +283,20 @@ export const en = {
   "explain.el.gapTop": "Top interface gap (C, per column)",
   "explain.el.crack": "Crack opening (R‖C, per face)",
   "explain.el.gapBottom": "Bottom interface gap (C, per column)",
+  "explain.el.interphaseTop": "Top interphase (R‖C, per column)",
+  "explain.el.interphaseBottom": "Bottom interphase (R‖C, per column)",
+  "explain.el.ctTop": "Top charge transfer (R_ct‖C_dl, per column)",
+  "explain.el.ctBottom": "Bottom charge transfer (R_ct‖C_dl, per column)",
+  "explain.interface":
+    "{side}: on each contact patch an interphase {interphase} and charge transfer {ct}.",
+  "explain.interphase": "d = {d}, σ = {sigma} S/m, ε_r = {eps}",
+  "explain.interphaseUnderGap": " (also under the gaps)",
+  "explain.ct": "r_ct = {r} Ω cm², c_dl = {c} µF cm⁻²",
+  "explain.off": "off",
+  "explain.interfaceNote":
+    "Interphase and charge transfer are added per patch in physical units and do not scale with L. R_bulk and R_GB come from the network without them; R_iface = R_total minus that network's resistance includes the current redistribution, so it is not simply r_A/A.",
   "explain.elementsNote":
-    "R = L/(σA), C = ε₀ε_r A/L. Values are in grid units; in the sample they become R·S and C/S. * Gaps are already physical. f_c = σ/(2πε₀ε_r) does not depend on the size. A link between two voxels is the series of their half elements, plus one GB element when it crosses a boundary face.",
+    "R = L/(σA), C = ε₀ε_r A/L. Values are in grid units; in the sample they become R·S and C/S. * Electrode elements (gaps, interphase, charge transfer) are already physical. f_c = σ/(2πε₀ε_r) does not depend on the size. A link between two voxels is the series of their half elements, plus one GB element when it crosses a boundary face.",
   "explain.structure": "4. Structure",
   "explain.cells": "Cells",
   "explain.cellsValue": "bulk {bulk}, void {void}, legacy GB {legacy}",
@@ -359,6 +382,7 @@ export const en = {
   "metric.rTotal": "R_total (DC)",
   "metric.rBulk": "R_bulk (incl. voids)",
   "metric.rGb": "R_GB (apparent)",
+  "metric.rInterface": "R_iface (electrode interface layers)",
   "metric.sigmaTotal": "σ_total",
   "metric.cGeo": "C_geo = ε0 εr,bulk A / L",
   "metric.voidFraction": "Void fraction",

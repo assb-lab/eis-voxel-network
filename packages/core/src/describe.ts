@@ -9,7 +9,9 @@ import {
   countCells,
   crackStats,
   voxelSize,
+  type ChargeTransfer,
   type CrackProps,
+  type InterphaseLayer,
   type ModelParams,
   type Structure,
 } from "./model.ts";
@@ -30,11 +32,15 @@ export type ElementId =
   | "legacyAlong"
   | "gapTop"
   | "gapBottom"
-  | "crack";
+  | "crack"
+  | "interphaseTop"
+  | "interphaseBottom"
+  | "ctTop"
+  | "ctBottom";
 
 export interface ElementInfo {
   id: ElementId;
-  /** Length along the current [m] and cross-section [m²]. */
+  /** Length along the current [m] (NaN for charge transfer) and cross-section [m²]. */
   length: number;
   area: number;
   /** Resistance [Ω] (Infinity for a pure capacitor) and capacitance [F]. */
@@ -42,7 +48,7 @@ export interface ElementInfo {
   c: number;
   /** Relaxation frequency 1/(2πRC) [Hz]; NaN for a pure capacitor. */
   fc: number;
-  /** In grid units (multiplied by the sample factor S) or already physical (gaps). */
+  /** In grid units (multiplied by the sample factor S) or already physical (electrode patches). */
   scaled: boolean;
 }
 
@@ -52,6 +58,9 @@ export interface ContactInfo {
   contact: number;
   gap: number;
   eps: number;
+  interphase: InterphaseLayer | null;
+  chargeTransfer: ChargeTransfer | null;
+  interphaseUnderGap: boolean;
 }
 
 export interface ModelDescription {
@@ -142,13 +151,49 @@ export function describeModel(s: Structure, p: ModelParams): ModelDescription {
   if (p.electrodes) {
     contacts = (["top", "bottom"] as const).map((side) => {
       const c = p.electrodes![side];
-      return { side, contact: contactFraction(c), gap: c.gap, eps: c.eps };
+      return {
+        side,
+        contact: contactFraction(c),
+        gap: c.gap,
+        eps: c.eps,
+        interphase: c.interphase ?? null,
+        chargeTransfer: c.chargeTransfer ?? null,
+        interphaseUnderGap: !!c.interphaseUnderGap,
+      };
     });
-    for (const c of contacts)
+    // One column's patch A/nx, in physical units like the solver.
+    const patch = p.area / s.nx;
+    for (const c of contacts) {
+      const top = c.side === "top";
       if (c.contact < 1)
+        elements.push(element(top ? "gapTop" : "gapBottom", c.gap, patch, 0, c.eps, false));
+      const l = c.interphase;
+      if (l)
         elements.push(
-          element(c.side === "top" ? "gapTop" : "gapBottom", c.gap, p.area / s.nx, 0, c.eps, false),
+          element(
+            top ? "interphaseTop" : "interphaseBottom",
+            l.thickness,
+            patch,
+            l.sigma,
+            l.eps,
+            false,
+          ),
         );
+      const ct = c.chargeTransfer;
+      if (ct) {
+        const r = ct.r / patch;
+        const cap = ct.c * patch;
+        elements.push({
+          id: top ? "ctTop" : "ctBottom",
+          length: NaN,
+          area: patch,
+          r,
+          c: cap,
+          fc: cap > 0 ? 1 / (2 * Math.PI * r * cap) : NaN,
+          scaled: false,
+        });
+      }
+    }
   }
 
   return {

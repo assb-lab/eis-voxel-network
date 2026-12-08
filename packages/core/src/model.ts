@@ -96,12 +96,42 @@ export interface Edges {
   v: Uint8Array;
 }
 
+/**
+ * Interphase on an electrode's contact patches (e.g. a decomposition layer):
+ * area-specific impedance z_A = d/(σ + jωε₀ε_r) [Ω·m²], added in physical units.
+ */
+export interface InterphaseLayer {
+  /** Thickness d [m]. */
+  thickness: number;
+  /** Conductivity [S/m]; 0 blocks DC. */
+  sigma: number;
+  /** Relative permittivity [-]. */
+  eps: number;
+}
+
+/** Charge transfer on an electrode's contact patches: z_A = 1/(1/r + jωc) [Ω·m²]. */
+export interface ChargeTransfer {
+  /** Area-specific charge-transfer resistance r_ct [Ω·m²]. */
+  r: number;
+  /** Area-specific double-layer capacitance c_dl [F/m²]. */
+  c: number;
+}
+
+export const DEFAULT_INTERPHASE: InterphaseLayer = { thickness: 10e-9, sigma: 1e-4, eps: 10 };
+export const DEFAULT_CHARGE_TRANSFER: ChargeTransfer = { r: 1e-4, c: 0.1 };
+
 /** Electrode contact is independent of the internal void voxels. */
 export interface ContactSurface {
   /** 1 = contact, 0 = capacitive gap; one equal-area column per entry. */
   mask: number[];
   gap: number;
   eps: number;
+  /** Interphase on the contact patches (off when absent). */
+  interphase?: InterphaseLayer;
+  /** Charge transfer on the contact patches (off when absent). */
+  chargeTransfer?: ChargeTransfer;
+  /** Keep the interphase under the gaps too (left after delamination), in series with the gap. */
+  interphaseUnderGap?: boolean;
 }
 export interface ElectrodeContacts {
   top: ContactSurface;
@@ -116,6 +146,35 @@ export function resizeContacts(e: ElectrodeContacts, nx: number): ElectrodeConta
   return { top: side(e.top), bottom: side(e.bottom) };
 }
 
+export function validInterphase(l: unknown): l is InterphaseLayer {
+  if (!l || typeof l !== "object") return false;
+  const { thickness, sigma, eps } = l as Record<string, unknown>;
+  return (
+    typeof thickness === "number" &&
+    typeof sigma === "number" &&
+    typeof eps === "number" &&
+    Number.isFinite(thickness) &&
+    Number.isFinite(sigma) &&
+    Number.isFinite(eps) &&
+    thickness > 0 &&
+    sigma >= 0 &&
+    eps > 0
+  );
+}
+
+export function validChargeTransfer(ct: unknown): ct is ChargeTransfer {
+  if (!ct || typeof ct !== "object") return false;
+  const { r, c } = ct as Record<string, unknown>;
+  return (
+    typeof r === "number" &&
+    typeof c === "number" &&
+    Number.isFinite(r) &&
+    Number.isFinite(c) &&
+    r > 0 &&
+    c >= 0
+  );
+}
+
 export function validContacts(e: unknown, nx: number): e is ElectrodeContacts {
   if (!e || typeof e !== "object") return false;
   return ["top", "bottom"].every((key) => {
@@ -128,9 +187,23 @@ export function validContacts(e: unknown, nx: number): e is ElectrodeContacts {
       Number.isFinite(side.gap) &&
       side.gap >= 0 &&
       Number.isFinite(side.eps) &&
-      side.eps > 0
+      side.eps > 0 &&
+      (side.interphase === undefined || validInterphase(side.interphase)) &&
+      (side.chargeTransfer === undefined || validChargeTransfer(side.chargeTransfer)) &&
+      (side.interphaseUnderGap === undefined || typeof side.interphaseUnderGap === "boolean")
     );
   });
+}
+
+/** Whether either electrode has an interphase or charge transfer. */
+export function hasInterfaceLayers(e: ElectrodeContacts | undefined): boolean {
+  return !!e && [e.top, e.bottom].some((side) => !!side.interphase || !!side.chargeTransfer);
+}
+
+/** The same contacts without interphase and charge transfer (masks and gaps kept). */
+export function withoutInterfaceLayers(e: ElectrodeContacts): ElectrodeContacts {
+  const strip = ({ mask, gap, eps }: ContactSurface): ContactSurface => ({ mask, gap, eps });
+  return { top: strip(e.top), bottom: strip(e.bottom) };
 }
 
 /** Physical model parameters, all in SI units. */

@@ -56,6 +56,17 @@ export const ja: Record<MessageKey, string> = {
   "contact.void": "非接触（界面空隙）",
   "contact.all": "全列を接触",
   "contact.none": "全列を空隙",
+  "contact.layers": "接触部の界面層",
+  "contact.layersHint":
+    "各列の接触部（面積 A/nx）に、物理単位で直列に加えます（L に比例しません）。interphase は z_A = d/(σ + jωε₀ε_r)、電荷移動は z_A = 1/(1/r_ct + jωc_dl)。非接触の列には加えません（interphase を空隙の列にも残す場合を除く）。値は固定入力で、フィットしません。",
+  "contact.interphase": "Interphase（分解層）",
+  "contact.interphaseUnderGap": "空隙の列にも残す（ギャップと直列）",
+  "contact.interphaseArea":
+    "r_A = d/σ = {r} Ω cm²、c_A = ε₀ε_r/d = {c} µF cm⁻²、f = {f}。効くのはこの 2 つだけで、d・σ・ε_r を同じ倍率で変えても結果は変わりません。",
+  "contact.chargeTransfer": "電荷移動",
+  "contact.ctFreq": "f = 1/(2π r_ct c_dl) = {f}",
+  "contact.cpeDouble":
+    "一括の電極 CPE も有効です。電荷移動を二重に数えていないか確認してください。",
   "drt.cell": "全セル",
   "drt.sample": "試料",
   "drt.cellHint":
@@ -270,8 +281,19 @@ export const ja: Record<MessageKey, string> = {
   "explain.el.gapTop": "上面の界面ギャップ（C、1 列あたり）",
   "explain.el.crack": "クラックの開口（R‖C、1 面あたり）",
   "explain.el.gapBottom": "下面の界面ギャップ（C、1 列あたり）",
+  "explain.el.interphaseTop": "上面の interphase（R‖C、1 列あたり）",
+  "explain.el.interphaseBottom": "下面の interphase（R‖C、1 列あたり）",
+  "explain.el.ctTop": "上面の電荷移動（R_ct‖C_dl、1 列あたり）",
+  "explain.el.ctBottom": "下面の電荷移動（R_ct‖C_dl、1 列あたり）",
+  "explain.interface": "{side}: 接触部ごとに interphase {interphase}、電荷移動 {ct}。",
+  "explain.interphase": "d = {d}、σ = {sigma} S/m、ε_r = {eps}",
+  "explain.interphaseUnderGap": "（空隙の列にも残す）",
+  "explain.ct": "r_ct = {r} Ω cm²、c_dl = {c} µF cm⁻²",
+  "explain.off": "なし",
+  "explain.interfaceNote":
+    "interphase と電荷移動は接触部ごとに物理単位で加え、L に比例しません。R_bulk と R_GB はこれらを除いた網から求めます。R_iface は R_total とその網の抵抗の差で、電流の再分配を含むため、r_A/A の単純な値とは一致しません。",
   "explain.elementsNote":
-    "R = L/(σA)、C = ε₀ε_r A/L。値はグリッドの単位で、試料では R·S、C/S になります（* のギャップは物理単位）。f_c = σ/(2πε₀ε_r) は寸法によりません。隣り合う 2 つの voxel をつなぐ枝は、両側の半 voxel の直列で、粒界のある面を横切るときだけ粒界素子が 1 つ加わります。",
+    "R = L/(σA)、C = ε₀ε_r A/L。値はグリッドの単位で、試料では R·S、C/S になります（* の電極素子（ギャップ・interphase・電荷移動）は物理単位）。f_c = σ/(2πε₀ε_r) は寸法によりません。隣り合う 2 つの voxel をつなぐ枝は、両側の半 voxel の直列で、粒界のある面を横切るときだけ粒界素子が 1 つ加わります。",
   "explain.structure": "4. 構造",
   "explain.cells": "セル",
   "explain.cellsValue": "バルク {bulk}、Void {void}、旧 GB {legacy}",
@@ -354,6 +376,7 @@ export const ja: Record<MessageKey, string> = {
   "metric.rTotal": "R_total (DC)",
   "metric.rBulk": "R_bulk（void 含む）",
   "metric.rGb": "R_GB（見かけ）",
+  "metric.rInterface": "R_iface（電極の界面層）",
   "metric.sigmaTotal": "σ_total",
   "metric.cGeo": "C_geo = ε0 εr,bulk A / L",
   "metric.voidFraction": "Void 率",

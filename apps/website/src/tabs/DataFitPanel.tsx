@@ -34,6 +34,10 @@ export function MetricsTable({ m, t }: { m: Macroscopic; t: ReturnType<typeof us
     [t("metric.rTotal"), formatSi(m.rTotal, "Ω")],
     [t("metric.rBulk"), formatSi(m.rBulk, "Ω")],
     [t("metric.rGb"), formatSi(m.rGb, "Ω")],
+    // Only with electrode interphase or charge transfer (0 without them).
+    ...(m.rInterface !== 0
+      ? ([[t("metric.rInterface"), formatSi(m.rInterface, "Ω")]] as [string, string][])
+      : []),
     [t("metric.sigmaTotal"), `${fmtNum(m.sigmaTotal * 10, 3)} mS cm⁻¹`],
     [t("metric.sigmaBulk"), `${fmtNum(m.sigmaBulkApparent * 10, 3)} mS cm⁻¹`],
     [t("metric.sigmaGb"), `${fmtNum(m.sigmaGbApparent * 10, 3)} mS cm⁻¹`],

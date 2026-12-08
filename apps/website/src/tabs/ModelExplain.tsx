@@ -19,8 +19,14 @@ type T = ReturnType<typeof useT>;
 /** Length with an SI prefix (µm, nm, …). */
 const len = (m: number) => formatSi(m, "m");
 
-/** Area in µm² (an SI prefix on m² would read as a squared prefix). */
-const um2 = (a: number) => `${Number((a * 1e12).toPrecision(3))} µm²`;
+/**
+ * Area in µm², or mm² from 1 mm² (electrode patches); an SI prefix on m² would
+ * read as a squared prefix.
+ */
+const um2 = (a: number) =>
+  a >= 1e-6
+    ? `${Number((a * 1e6).toPrecision(3))} mm²`
+    : `${Number((a * 1e12).toPrecision(3))} µm²`;
 
 /** Count with thousands separators, or scientific notation when large. */
 function count(v: number): string {
@@ -339,6 +345,31 @@ export function ModelExplain({ tab, onClose }: { tab: PressureTab; onClose: () =
               : t("explain.fullContact")}{" "}
             {t("explain.contactNote")}
           </li>
+          {m.contacts?.some((c) => c.interphase || c.chargeTransfer) && (
+            <li>
+              {m.contacts
+                .map((c) =>
+                  t("explain.interface", {
+                    side: t(`contact.${c.side}`),
+                    interphase: c.interphase
+                      ? t("explain.interphase", {
+                          d: len(c.interphase.thickness),
+                          sigma: String(c.interphase.sigma),
+                          eps: String(c.interphase.eps),
+                        }) + (c.interphaseUnderGap ? t("explain.interphaseUnderGap") : "")
+                      : t("explain.off"),
+                    ct: c.chargeTransfer
+                      ? t("explain.ct", {
+                          r: String(Number((c.chargeTransfer.r * 1e4).toPrecision(4))),
+                          c: String(Number((c.chargeTransfer.c * 1e2).toPrecision(4))),
+                        })
+                      : t("explain.off"),
+                  }),
+                )
+                .join(" ")}{" "}
+              {t("explain.interfaceNote")}
+            </li>
+          )}
         </ul>
 
         <h3>{t("explain.elements")}</h3>

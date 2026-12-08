@@ -5,6 +5,9 @@ import {
   BULK,
   DEFAULT_CRACK,
   anyFace,
+  validChargeTransfer,
+  validInterphase,
+  type ContactSurface,
   copyEdges,
   crackStats,
   cracksOf,
@@ -19,6 +22,7 @@ import {
   type ParamSpec,
 } from "@eis/core";
 import {
+  defaultContacts,
   MAX_SPECTRUM_POINTS,
   findTab,
   fittedTabPatch,
@@ -436,6 +440,94 @@ export function createTools(d: Deps): ToolDef[] {
       if (!validCrack(next)) throw new InputError("Need width ≥ 0, eps > 0 and sigma ≥ 0");
       d.updateTab(tab.id, () => ({ crack: next }));
       return { tab: tabRef(d, tab), previous, current: next };
+    },
+  );
+
+  def(
+    {
+      name: "set_electrode_interface",
+      title: "Set electrode interface",
+      description:
+        'Set the local interface of one electrode ("top" = WE, "bottom" = CE, or "both") on its contact patches (each column has area A/nx): an interphase layer, area-specific z = thickness/(sigma + jωε₀·eps), and charge transfer z = 1/(1/r + jω·c) with r [Ω·m²] and c [F/m²]. Each is off unless given; null switches it off, omitting keeps it. Gap columns get neither, unless interphase_under_gap keeps the interphase under them in series with the gap. Added in physical units, not scaled with the sample thickness L. Enables the electrode contact model (all columns in contact) when it is off. Clears the tab\'s stored fit. Returns the previous and new settings.',
+      inputSchema: {
+        type: "object",
+        properties: {
+          tab: tabSchema,
+          side: { type: "string", enum: ["top", "bottom", "both"] },
+          interphase: {
+            type: ["object", "null"],
+            properties: {
+              thickness: { type: "number", exclusiveMinimum: 0, description: "[m]" },
+              sigma: { type: "number", minimum: 0, description: "[S/m]; 0 blocks DC" },
+              eps: { type: "number", exclusiveMinimum: 0 },
+            },
+            required: ["thickness", "sigma", "eps"],
+            additionalProperties: false,
+          },
+          charge_transfer: {
+            type: ["object", "null"],
+            properties: {
+              r: { type: "number", exclusiveMinimum: 0, description: "r_ct [Ω·m²]" },
+              c: { type: "number", minimum: 0, description: "c_dl [F/m²]" },
+            },
+            required: ["r", "c"],
+            additionalProperties: false,
+          },
+          interphase_under_gap: { type: "boolean" },
+        },
+        required: ["side"],
+        additionalProperties: false,
+      },
+      annotations: { readOnlyHint: false },
+    },
+    async (input) => {
+      const tab = tabOf(d, input);
+      const sides =
+        input.side === "both"
+          ? (["top", "bottom"] as const)
+          : input.side === "top" || input.side === "bottom"
+            ? ([input.side] as const)
+            : null;
+      if (!sides) throw new InputError('side must be "top", "bottom" or "both"');
+      const { interphase, charge_transfer: chargeTransfer, interphase_under_gap: under } = input;
+      if (interphase !== undefined && interphase !== null && !validInterphase(interphase))
+        throw new InputError("interphase needs thickness > 0, sigma ≥ 0 and eps > 0");
+      if (
+        chargeTransfer !== undefined &&
+        chargeTransfer !== null &&
+        !validChargeTransfer(chargeTransfer)
+      )
+        throw new InputError("charge_transfer needs r > 0 and c ≥ 0");
+      if (under !== undefined && typeof under !== "boolean")
+        throw new InputError("interphase_under_gap must be true or false");
+      if (interphase === undefined && chargeTransfer === undefined && under === undefined)
+        throw new InputError("Nothing to change");
+      const layers = (side: ContactSurface | undefined) =>
+        side
+          ? {
+              interphase: side.interphase ?? null,
+              charge_transfer: side.chargeTransfer ?? null,
+              interphase_under_gap: !!side.interphaseUnderGap,
+            }
+          : null;
+      const before = tab.electrodes;
+      const next = structuredClone(before ?? defaultContacts(tab));
+      for (const key of sides) {
+        const side = next[key];
+        if (interphase === null) delete side.interphase;
+        else if (interphase !== undefined) side.interphase = { ...interphase };
+        if (chargeTransfer === null) delete side.chargeTransfer;
+        else if (chargeTransfer !== undefined) side.chargeTransfer = { ...chargeTransfer };
+        if (under === false) delete side.interphaseUnderGap;
+        else if (under === true) side.interphaseUnderGap = true;
+      }
+      d.updateTab(tab.id, () => ({ electrodes: next }));
+      return {
+        tab: tabRef(d, tab),
+        enabledContactModel: !before,
+        previous: { top: layers(before?.top), bottom: layers(before?.bottom) },
+        current: { top: layers(next.top), bottom: layers(next.bottom) },
+      };
     },
   );
 

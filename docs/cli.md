@@ -29,15 +29,15 @@ node packages/cli/dist/eis-voxel.mjs --help
 
 ## Commands
 
-| Command      | Default output | What it does                                                                                                                                                                                         |
-| ------------ | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `inspect`    | JSON           | Processes and tabs: grid and cell counts, voxel size, model options (applied end correction, electrode contacts), parameter specs, data summary, fit settings, last fit                              |
-| `simulate`   | CSV            | Whole-cell and sample spectrum of a tab at its measured frequencies (or `--fmin/--fmax/--per-decade`); JSON adds the parameters, options and macroscopic metrics                                     |
-| `drt`        | CSV            | DRT of the measured data (`--source data`, default when present) or the model (`--source model`), of the whole cell or the sample (`--mode cell                                                      | sample`), with `--lambda` (default: the tab's) |
-| `fit`        | JSON           | Fit a tab to its data with its own free parameters, bounds, range and weighting (`--max-iter` overrides the limit); `--write out.json` saves the project with the fitted values and result           |
-| `fit-global` | JSON           | Shared fit of several tabs (`--tabs`, default: all tabs with data); `--shared` / `--individual` lists replace the defaults (material constants shared, Rs/Q/n per tab); `--write` applies the values |
-| `rve`        | JSON           | Representative-volume check: the grid against its four quadrants                                                                                                                                     |
-| `sweep`      | CSV            | One parameter over `--min`…`--max` in `--steps` (log or linear `--scale`): macroscopic values per step, or with `--spectra` the whole-cell spectrum per step (long format)                           |
+| Command      | Default output | What it does                                                                                                                                                                                                              |
+| ------------ | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `inspect`    | JSON           | Processes and tabs: grid and cell counts, voxel size, model options (applied end correction, electrode contacts with their interphase and charge transfer, cracks), parameter specs, data summary, fit settings, last fit |
+| `simulate`   | CSV            | Whole-cell and sample spectrum of a tab at its measured frequencies (or `--fmin/--fmax/--per-decade`); JSON adds the parameters, options and macroscopic metrics                                                          |
+| `drt`        | CSV            | DRT of the measured data (`--source data`, default when present) or the model (`--source model`), of the whole cell or the sample (`--mode cell                                                                           | sample`), with `--lambda` (default: the tab's) |
+| `fit`        | JSON           | Fit a tab to its data with its own free parameters, bounds, range and weighting (`--max-iter` overrides the limit); `--write out.json` saves the project with the fitted values and result                                |
+| `fit-global` | JSON           | Shared fit of several tabs (`--tabs`, default: all tabs with data); `--shared` / `--individual` lists replace the defaults (material constants shared, Rs/Q/n per tab); `--write` applies the values                      |
+| `rve`        | JSON           | Representative-volume check: the grid against its four quadrants                                                                                                                                                          |
+| `sweep`      | CSV            | One parameter over `--min`…`--max` in `--steps` (log or linear `--scale`): macroscopic values per step, or with `--spectra` the whole-cell spectrum per step (long format)                                                |
 
 ### simulate (CSV)
 
@@ -64,7 +64,7 @@ Each tab’s `gbAreal` contains `rGbA`, `cGbA`, `rErr`, `cErr` (SI), including w
 
 ### sweep (CSV)
 
-`<param>, rTotal_Ohm, rBulk_Ohm, rGb_Ohm, sigmaTotal_S_per_m, sigmaBulkApparent_S_per_m, sigmaGbApparent_S_per_m, cGeo_F`; with `--spectra`: `<param>, freq_Hz, Zre_Ohm, Zim_Ohm`. JSON: `{ meta, settings: { param, values, frequencies }, points: [{ value, metrics, spectrum }] }`.
+`<param>, rTotal_Ohm, rBulk_Ohm, rGb_Ohm, rInterface_Ohm, sigmaTotal_S_per_m, sigmaBulkApparent_S_per_m, sigmaGbApparent_S_per_m, cGeo_F`; with `--spectra`: `<param>, freq_Hz, Zre_Ohm, Zim_Ohm`. JSON: `{ meta, settings: { param, values, frequencies }, points: [{ value, metrics, spectrum }] }`.
 Parameters: `sigmaBulk epsBulk sigmaGb epsGb delta epsVoid area thickness particleSize rs cpeQ cpeN` (SI). Structural changes (void fraction, contact masks) are edits of the structure and are not swept.
 
 ## Examples

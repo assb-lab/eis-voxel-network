@@ -46,6 +46,10 @@ export function summarizeTab(t: PressureTab, index: number) {
                 gap: t.electrodes![s].gap,
                 epsGap: t.electrodes![s].eps,
                 mask: t.electrodes![s].mask.join(""),
+                // Interphase z_A = d/(σ + jωε₀ε_r) and charge transfer 1/(1/r + jωc) per patch.
+                interphase: t.electrodes![s].interphase ?? null,
+                interphaseUnderGap: !!t.electrodes![s].interphaseUnderGap,
+                chargeTransfer: t.electrodes![s].chargeTransfer ?? null,
               },
             ]),
           )
